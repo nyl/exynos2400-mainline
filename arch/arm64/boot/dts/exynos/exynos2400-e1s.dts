@@ -15,6 +15,17 @@
 	compatible = "samsung,e1s", "samsung,exynos2400";
 	chassis-type = "handset";
 
+	chosen {
+		framebuffer: framebuffer {
+			compatible = "simple-framebuffer";
+			memory-region = <&cont_splash_mem>;
+			width = <1080>;
+			height = <2340>;
+			stride = <(1080 * 4)>;
+			format = "a8r8g8b8";
+		};
+	};
+
 	gpio-keys {
 		compatible = "gpio-keys";
 
@@ -67,6 +78,11 @@
 
 		debug_kinfo_reserved: debug-kinfo-reserved@fc910000 {
 			reg = <0x0 0xfc910000 0x0 0x1000>;
+			no-map;
+		};
+
+		cont_splash_mem: framebuffer@fa200000 {
+			reg = <0x0 0xfa200000 0x0 (1080 * 2340 * 4)>;
 			no-map;
 		};
 
