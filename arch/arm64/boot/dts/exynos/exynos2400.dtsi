@@ -240,13 +240,6 @@
 		pmu_system_controller: system-controller@12860000 {
 			compatible = "samsung,exynos2400-pmu", "syscon";
 			reg = <0x0 0x12860000 0x0 0x10000>;
-
-			reboot: syscon-reboot {
-				compatible = "syscon-reboot";
-				offset = <0x3c00>;
-				mask = <0x2>;
-				value = <0x2>;
-			};
 		};
 
 		pinctrl_vts: pinctrl@13020000 {
