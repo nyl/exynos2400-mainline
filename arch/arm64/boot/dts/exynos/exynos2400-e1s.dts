@@ -5,11 +5,27 @@
 
 /dts-v1/;
 #include "exynos2400.dtsi"
+#include <dt-bindings/gpio/gpio.h>
+#include <dt-bindings/input/input.h>
 
 / {
 	model = "Samsung Galaxy S24 (SM-S921B)";
 	compatible = "samsung,e1s", "samsung,exynos2400";
 	chassis-type = "handset";
+
+	gpio-keys {
+		compatible = "gpio-keys";
+
+		pinctrl-0 = <&key_volup>;
+		pinctrl-names = "default";
+
+		volup-key {
+			label = "Volume Up";
+			gpios = <&gpa3 0 GPIO_ACTIVE_LOW>;
+			wakeup-source;
+			linux,code = <KEY_VOLUMEUP>;
+		};
+	};
 
 	/* Bootloader populates /memory dynamically; keep no-map firmware carveouts. */
 	reserved-memory {
@@ -46,5 +62,14 @@
 			reg = <0x0 0xfc910000 0x0 0x1000>;
 			no-map;
 		};
+	};
+};
+
+&pinctrl_alive {
+	key_volup: key-volup-pins {
+		samsung,pins = "gpa3-0";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_UP>;
+		samsung,pin-drv = <EXYNOS5433_PIN_DRV_FAST_SR4>;
 	};
 };

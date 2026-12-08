@@ -13,6 +13,10 @@
 
 	interrupt-parent = <&gic>;
 
+	aliases {
+		pinctrl0 = &pinctrl_alive;
+	};
+
 	cpus {
 		#address-cells = <1>;
 		#size-cells = <0>;
@@ -200,5 +204,12 @@
 			compatible = "samsung,exynos2400-pmu", "syscon";
 			reg = <0x0 0x12860000 0x0 0x10000>;
 		};
+
+		pinctrl_alive: pinctrl@12850000 {
+			compatible = "samsung,exynos2400-pinctrl";
+			reg = <0x0 0x12850000 0x0 0x1000>;
+		};
 	};
 };
+
+#include "exynos2400-pinctrl.dtsi"
