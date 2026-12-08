@@ -1,0 +1,50 @@
+// SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause
+/*
+ * Samsung Galaxy S24 (e1s/SM-S921B) device tree source
+ */
+
+/dts-v1/;
+#include "exynos2400.dtsi"
+
+/ {
+	model = "Samsung Galaxy S24 (SM-S921B)";
+	compatible = "samsung,e1s", "samsung,exynos2400";
+	chassis-type = "handset";
+
+	/* Bootloader populates /memory dynamically; keep no-map firmware carveouts. */
+	reserved-memory {
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		abox_rmem: abox-rmem@88d800000 {
+			reg = <0x8 0x8d800000 0x0 0x2800000>;
+			no-map;
+		};
+
+		sgpu_rmem: sgpu-rmem@8ff00000 {
+			reg = <0x0 0x8ff00000 0x0 0xe0000>;
+			no-map;
+		};
+
+		sec_debug_next: sec-debug-next@91200000 {
+			reg = <0x0 0x91200000 0x0 0x200000>;
+			no-map;
+		};
+
+		seclog_mem: seclog-mem@c3000000 {
+			reg = <0x0 0xc3000000 0x0 0xa0000>;
+			no-map;
+		};
+
+		header: header@fc900000 {
+			reg = <0x0 0xfc900000 0x0 0x10000>;
+			no-map;
+		};
+
+		debug_kinfo_reserved: debug-kinfo-reserved@fc910000 {
+			reg = <0x0 0xfc910000 0x0 0x1000>;
+			no-map;
+		};
+	};
+};

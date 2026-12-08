@@ -1,0 +1,204 @@
+// SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause
+/*
+ * Samsung's Exynos 2400 SoC device tree source
+ */
+
+#include <dt-bindings/interrupt-controller/arm-gic.h>
+#include <dt-bindings/interrupt-controller/irq.h>
+
+/ {
+	compatible = "samsung,exynos2400";
+	#address-cells = <2>;
+	#size-cells = <2>;
+
+	interrupt-parent = <&gic>;
+
+	cpus {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		cpu-map {
+			cluster0 {
+				core0 {
+					cpu = <&cpu0>;
+				};
+
+				core1 {
+					cpu = <&cpu1>;
+				};
+
+				core2 {
+					cpu = <&cpu2>;
+				};
+
+				core3 {
+					cpu = <&cpu3>;
+				};
+			};
+
+			cluster1 {
+				core0 {
+					cpu = <&cpu4>;
+				};
+
+				core1 {
+					cpu = <&cpu5>;
+				};
+
+				core2 {
+					cpu = <&cpu6>;
+				};
+			};
+
+			cluster2 {
+				core0 {
+					cpu = <&cpu7>;
+				};
+
+				core1 {
+					cpu = <&cpu8>;
+				};
+			};
+
+			cluster3 {
+				core0 {
+					cpu = <&cpu9>;
+				};
+			};
+		};
+
+		cpu0: cpu@0 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a520";
+			reg = <0x0>;
+			capacity-dmips-mhz = <781>;
+			dynamic-power-coefficient = <170>;
+			enable-method = "psci";
+		};
+
+		cpu1: cpu@100 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a520";
+			reg = <0x100>;
+			capacity-dmips-mhz = <781>;
+			dynamic-power-coefficient = <170>;
+			enable-method = "psci";
+		};
+
+		cpu2: cpu@200 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a520";
+			reg = <0x200>;
+			capacity-dmips-mhz = <781>;
+			dynamic-power-coefficient = <170>;
+			enable-method = "psci";
+		};
+
+		cpu3: cpu@300 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a520";
+			reg = <0x300>;
+			capacity-dmips-mhz = <781>;
+			dynamic-power-coefficient = <170>;
+			enable-method = "psci";
+		};
+
+		cpu4: cpu@400 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a720";
+			reg = <0x400>;
+			capacity-dmips-mhz = <1378>;
+			dynamic-power-coefficient = <444>;
+			enable-method = "psci";
+		};
+
+		cpu5: cpu@500 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a720";
+			reg = <0x500>;
+			capacity-dmips-mhz = <1378>;
+			dynamic-power-coefficient = <444>;
+			enable-method = "psci";
+		};
+
+		cpu6: cpu@600 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a720";
+			reg = <0x600>;
+			capacity-dmips-mhz = <1378>;
+			dynamic-power-coefficient = <444>;
+			enable-method = "psci";
+		};
+
+		cpu7: cpu@700 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a720";
+			reg = <0x700>;
+			capacity-dmips-mhz = <1378>;
+			dynamic-power-coefficient = <499>;
+			enable-method = "psci";
+		};
+
+		cpu8: cpu@800 {
+			device_type = "cpu";
+			compatible = "arm,cortex-a720";
+			reg = <0x800>;
+			capacity-dmips-mhz = <1378>;
+			dynamic-power-coefficient = <499>;
+			enable-method = "psci";
+		};
+
+		cpu9: cpu@900 {
+			device_type = "cpu";
+			compatible = "arm,cortex-x4";
+			reg = <0x900>;
+			capacity-dmips-mhz = <1631>;
+			dynamic-power-coefficient = <991>;
+			enable-method = "psci";
+		};
+	};
+
+	psci {
+		compatible = "arm,psci-1.0";
+		method = "smc";
+	};
+
+	timer {
+		compatible = "arm,armv8-timer";
+		interrupts = <GIC_PPI 13 IRQ_TYPE_LEVEL_LOW>,
+			     <GIC_PPI 14 IRQ_TYPE_LEVEL_LOW>,
+			     <GIC_PPI 11 IRQ_TYPE_LEVEL_LOW>,
+			     <GIC_PPI 10 IRQ_TYPE_LEVEL_LOW>;
+		clock-frequency = <25600000>;
+	};
+
+	soc: soc {
+		compatible = "simple-bus";
+		#address-cells = <2>;
+		#size-cells = <2>;
+		ranges;
+
+		gic: interrupt-controller@10200000 {
+			compatible = "arm,gic-v3";
+			#interrupt-cells = <3>;
+			interrupt-controller;
+			reg = <0x0 0x10200000 0x0 0x10000>,
+			      <0x0 0x10240000 0x0 0x140000>;
+			interrupts = <GIC_PPI 9 IRQ_TYPE_LEVEL_HIGH>;
+		};
+
+		/* Clocks and pinctrl omitted until CMU and pinctrl drivers are added. */
+		serial_0: serial@10840000 {
+			compatible = "samsung,exynos2400-uart", "google,gs101-uart";
+			reg = <0x0 0x10840000 0x0 0x100>;
+			interrupts = <GIC_SPI 557 IRQ_TYPE_LEVEL_HIGH>;
+			samsung,uart-fifosize = <256>;
+			status = "disabled";
+		};
+
+		pmu_system_controller: system-controller@12860000 {
+			compatible = "samsung,exynos2400-pmu", "syscon";
+			reg = <0x0 0x12860000 0x0 0x10000>;
+		};
+	};
+};
