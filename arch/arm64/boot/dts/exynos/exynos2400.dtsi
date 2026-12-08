@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-2.0 OR BSD-3-Clause
 /*
  * Samsung's Exynos 2400 SoC device tree source
+ *
+ * Copyright (c) 2026, Nitescu Ion Laurentiu <me@nyl.ro>
  */
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
