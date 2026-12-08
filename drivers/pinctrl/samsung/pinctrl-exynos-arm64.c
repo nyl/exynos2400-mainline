@@ -256,6 +256,31 @@ const struct samsung_pinctrl_of_match_data exynos2200_of_data __initconst = {
 	.num_ctrl	= ARRAY_SIZE(exynos2200_pin_ctrl),
 };
 
+/* pin banks of exynos2400 pin-controller - ALIVE */
+static const struct samsung_pin_bank_data exynos2400_pin_banks0[] __initconst = {
+	EXYNOS850_PIN_BANK_EINTW(8, 0x0, "gpa0", 0x00),
+	EXYNOS850_PIN_BANK_EINTW(8, 0x20, "gpa1", 0x04),
+	EXYNOS850_PIN_BANK_EINTW(8, 0x40, "gpa2", 0x08),
+	EXYNOS850_PIN_BANK_EINTW(8, 0x60, "gpa3", 0x0c),
+	EXYNOS850_PIN_BANK_EINTW(2, 0x80, "gpa4", 0x10),
+};
+
+static const struct samsung_pin_ctrl exynos2400_pin_ctrl[] = {
+	{
+		.pin_banks	= exynos2400_pin_banks0,
+		.nr_banks	= ARRAY_SIZE(exynos2400_pin_banks0),
+		.eint_gpio_init = exynos_eint_gpio_init,
+		.eint_wkup_init = exynos_eint_wkup_init,
+		.suspend	= exynos_pinctrl_suspend,
+		.resume		= exynos_pinctrl_resume,
+	},
+};
+
+const struct samsung_pinctrl_of_match_data exynos2400_of_data __initconst = {
+	.ctrl		= exynos2400_pin_ctrl,
+	.num_ctrl	= ARRAY_SIZE(exynos2400_pin_ctrl),
+};
+
 /* pin banks of exynos5433 pin-controller - ALIVE */
 static const struct samsung_pin_bank_data exynos5433_pin_banks0[] __initconst = {
 	/* Must start with EINTG banks, ordered by EINT group number. */
