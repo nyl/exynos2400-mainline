@@ -15,6 +15,15 @@
 
 	aliases {
 		pinctrl0 = &pinctrl_alive;
+		pinctrl1 = &pinctrl_cmgp;
+		pinctrl2 = &pinctrl_hsi1;
+		pinctrl3 = &pinctrl_ufs;
+		pinctrl4 = &pinctrl_hsi1ufs;
+		pinctrl5 = &pinctrl_peric0;
+		pinctrl6 = &pinctrl_peric1;
+		pinctrl7 = &pinctrl_peric2;
+		pinctrl8 = &pinctrl_vts;
+		pinctrl9 = &pinctrl_chubvts;
 	};
 
 	cpus {
@@ -191,6 +200,12 @@
 			interrupts = <GIC_PPI 9 IRQ_TYPE_LEVEL_HIGH>;
 		};
 
+		pinctrl_peric0: pinctrl@10830000 {
+			compatible = "samsung,exynos2400-pinctrl";
+			reg = <0x0 0x10830000 0x0 0x1000>;
+			interrupts = <GIC_SPI 558 IRQ_TYPE_LEVEL_HIGH>;
+		};
+
 		/* Clocks and pinctrl omitted until CMU and pinctrl drivers are added. */
 		serial_0: serial@10840000 {
 			compatible = "samsung,exynos2400-uart", "google,gs101-uart";
@@ -200,14 +215,59 @@
 			status = "disabled";
 		};
 
-		pmu_system_controller: system-controller@12860000 {
-			compatible = "samsung,exynos2400-pmu", "syscon";
-			reg = <0x0 0x12860000 0x0 0x10000>;
+		pinctrl_peric1: pinctrl@11030000 {
+			compatible = "samsung,exynos2400-pinctrl";
+			reg = <0x0 0x11030000 0x0 0x1000>;
+			interrupts = <GIC_SPI 571 IRQ_TYPE_LEVEL_HIGH>;
+		};
+
+		pinctrl_peric2: pinctrl@11830000 {
+			compatible = "samsung,exynos2400-pinctrl";
+			reg = <0x0 0x11830000 0x0 0x1000>;
+			interrupts = <GIC_SPI 587 IRQ_TYPE_LEVEL_HIGH>;
 		};
 
 		pinctrl_alive: pinctrl@12850000 {
 			compatible = "samsung,exynos2400-pinctrl";
 			reg = <0x0 0x12850000 0x0 0x1000>;
+		};
+
+		pmu_system_controller: system-controller@12860000 {
+			compatible = "samsung,exynos2400-pmu", "syscon";
+			reg = <0x0 0x12860000 0x0 0x10000>;
+		};
+
+		pinctrl_vts: pinctrl@13020000 {
+			compatible = "samsung,exynos2400-pinctrl";
+			reg = <0x0 0x13020000 0x0 0x1000>;
+		};
+
+		pinctrl_chubvts: pinctrl@13ea0000 {
+			compatible = "samsung,exynos2400-pinctrl";
+			reg = <0x0 0x13ea0000 0x0 0x1000>;
+		};
+
+		pinctrl_cmgp: pinctrl@14030000 {
+			compatible = "samsung,exynos2400-pinctrl";
+			reg = <0x0 0x14030000 0x0 0x1000>;
+		};
+
+		pinctrl_ufs: pinctrl@17040000 {
+			compatible = "samsung,exynos2400-pinctrl";
+			reg = <0x0 0x17040000 0x0 0x1000>;
+			interrupts = <GIC_SPI 656 IRQ_TYPE_LEVEL_HIGH>;
+		};
+
+		pinctrl_hsi1ufs: pinctrl@17060000 {
+			compatible = "samsung,exynos2400-pinctrl";
+			reg = <0x0 0x17060000 0x0 0x1000>;
+			interrupts = <GIC_SPI 655 IRQ_TYPE_LEVEL_HIGH>;
+		};
+
+		pinctrl_hsi1: pinctrl@18030000 {
+			compatible = "samsung,exynos2400-pinctrl";
+			reg = <0x0 0x18030000 0x0 0x1000>;
+			interrupts = <GIC_SPI 409 IRQ_TYPE_LEVEL_HIGH>;
 		};
 	};
 };
