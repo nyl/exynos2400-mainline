@@ -90,7 +90,22 @@
 			reg = <0x0 0xfffe0000 0x0 0x20000>;
 			no-map;
 		};
+
+		/* Carveout stubs required by sboot's internal DPM overlay. */
+		log_arrdumprst: log-arrdumprst { status = "disabled"; };
+		log_first: log-first { status = "disabled"; };
+		log_kevents: log-kevents { status = "disabled"; };
+		log_kevents_small: log-kevents-small { status = "disabled"; };
+		log_platform: log-platform { status = "disabled"; };
+		log_s2d: log-s2d { status = "disabled"; };
+		memlog_mem: memlog-region { status = "disabled"; };
 	};
+
+	/* Nodes required by sboot's internal DPM overlay. */
+	dpm: dpm { status = "disabled"; };
+	memlogger_policy: memlogger-policy { status = "disabled"; };
+	ehld_dbgc: ehld-dbgc { status = "disabled"; };
+	itmon: itmon { status = "disabled"; };
 };
 
 &pinctrl_alive {
