@@ -43,8 +43,13 @@
 			no-map;
 		};
 
-		sec_debug_next: sec-debug-next@91200000 {
+		sec_debug_next: ramoops@91200000 {
+			compatible = "ramoops";
 			reg = <0x0 0x91200000 0x0 0x200000>;
+			record-size = <0x40000>;
+			console-size = <0x40000>;
+			ftrace-size = <0x40000>;
+			pmsg-size = <0x40000>;
 			no-map;
 		};
 
@@ -60,6 +65,11 @@
 
 		debug_kinfo_reserved: debug-kinfo-reserved@fc910000 {
 			reg = <0x0 0xfc910000 0x0 0x1000>;
+			no-map;
+		};
+
+		log_itmon: log-itmon@fffe0000 {
+			reg = <0x0 0xfffe0000 0x0 0x20000>;
 			no-map;
 		};
 	};
