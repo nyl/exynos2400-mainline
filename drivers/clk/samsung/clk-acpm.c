@@ -18,6 +18,7 @@
 
 struct acpm_clk {
 	u32 id;
+	unsigned long rate;
 	struct clk_hw hw;
 	unsigned int mbox_chan_id;
 	struct acpm_handle *handle;
@@ -32,6 +33,8 @@ struct acpm_clk_driver_data {
 	const struct acpm_clk_variant *clks;
 	unsigned int nr_clks;
 	unsigned int mbox_chan_id;
+	/* The firmware only reports what was requested, so remember the rate. */
+	bool cache_rate;
 	/* For SoCs where ACPM firmware doesn't implement get_rate call */
 	unsigned long (*get_rate)(struct clk_hw *clk, unsigned long parent_rate);
 };
@@ -72,6 +75,18 @@ static const struct acpm_clk_variant gs101_acpm_clks[] = {
 	ACPM_CLK("bo"),
 };
 
+static const struct acpm_clk_variant exynos2400_acpm_clks[] = {
+	ACPM_CLK("mif"),
+	ACPM_CLK("int"),
+	ACPM_CLK("cpucl0"),
+	ACPM_CLK("cpucl1l"),
+	ACPM_CLK("cpucl1h"),
+	ACPM_CLK("cpucl2"),
+	ACPM_CLK("npu0"),
+	ACPM_CLK("npu1"),
+	ACPM_CLK("dsu"),
+};
+
 static unsigned long bypass_acpm_exynos850_get_rate(struct clk_hw *hw,
 						    unsigned long parent_rate)
 {
@@ -91,10 +106,20 @@ static const struct acpm_clk_driver_data acpm_clk_gs101 = {
 	.mbox_chan_id = 0,
 };
 
+static const struct acpm_clk_driver_data acpm_clk_exynos2400_acpm = {
+	.clks = exynos2400_acpm_clks,
+	.nr_clks = ARRAY_SIZE(exynos2400_acpm_clks),
+	.mbox_chan_id = 11,
+	.cache_rate = true,
+};
+
 static unsigned long acpm_clk_recalc_rate(struct clk_hw *hw,
 					  unsigned long parent_rate)
 {
 	struct acpm_clk *clk = to_acpm_clk(hw);
+
+	if (clk->drv_data->cache_rate)
+		return clk->rate;
 
 	if (clk->drv_data->get_rate)
 		return clk->drv_data->get_rate(hw, parent_rate);
@@ -107,9 +132,14 @@ static int acpm_clk_set_rate(struct clk_hw *hw, unsigned long rate,
 			     unsigned long parent_rate)
 {
 	struct acpm_clk *clk = to_acpm_clk(hw);
+	int ret;
 
-	return clk->handle->ops->dvfs.set_rate(clk->handle, clk->mbox_chan_id,
-					       clk->id, rate);
+	ret = clk->handle->ops->dvfs.set_rate(clk->handle, clk->mbox_chan_id,
+					      clk->id, rate);
+	if (!ret)
+		clk->rate = rate;
+
+	return ret;
 }
 
 static const struct clk_ops acpm_clk_ops = {
@@ -203,6 +233,7 @@ static int acpm_clk_probe(struct platform_device *pdev)
 static const struct platform_device_id acpm_clk_id[] = {
 	{ .name = "exynos850-acpm-clk", (kernel_ulong_t)&acpm_clk_exynos850 },
 	{ .name = "gs101-acpm-clk", (kernel_ulong_t)&acpm_clk_gs101 },
+	{ .name = "exynos2400-acpm-clk", (kernel_ulong_t)&acpm_clk_exynos2400_acpm },
 	{ }
 };
 MODULE_DEVICE_TABLE(platform, acpm_clk_id);
