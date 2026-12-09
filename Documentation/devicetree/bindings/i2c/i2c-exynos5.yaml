@@ -41,6 +41,7 @@ properties:
           - enum:
               - google,gs101-hsi2c
               - samsung,exynos2200-hsi2c
+              - samsung,exynos2400-hsi2c
               - samsung,exynos850-hsi2c
               - samsung,exynos990-hsi2c
           - const: samsung,exynosautov9-hsi2c
