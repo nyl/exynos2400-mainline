@@ -8,6 +8,7 @@
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/interrupt-controller/irq.h>
 #include <dt-bindings/clock/samsung,exynos2400-cmu.h>
+#include <dt-bindings/clock/samsung,exynos2400-acpm.h>
 #include <dt-bindings/soc/samsung,exynos-usi.h>
 
 / {
@@ -95,6 +96,8 @@
 			capacity-dmips-mhz = <781>;
 			dynamic-power-coefficient = <170>;
 			enable-method = "psci";
+			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL0>;
+			operating-points-v2 = <&opp_table_cl0>;
 		};
 
 		cpu1: cpu@100 {
@@ -104,6 +107,8 @@
 			capacity-dmips-mhz = <781>;
 			dynamic-power-coefficient = <170>;
 			enable-method = "psci";
+			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL0>;
+			operating-points-v2 = <&opp_table_cl0>;
 		};
 
 		cpu2: cpu@200 {
@@ -113,6 +118,8 @@
 			capacity-dmips-mhz = <781>;
 			dynamic-power-coefficient = <170>;
 			enable-method = "psci";
+			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL0>;
+			operating-points-v2 = <&opp_table_cl0>;
 		};
 
 		cpu3: cpu@300 {
@@ -122,6 +129,8 @@
 			capacity-dmips-mhz = <781>;
 			dynamic-power-coefficient = <170>;
 			enable-method = "psci";
+			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL0>;
+			operating-points-v2 = <&opp_table_cl0>;
 		};
 
 		cpu4: cpu@400 {
@@ -131,6 +140,8 @@
 			capacity-dmips-mhz = <1378>;
 			dynamic-power-coefficient = <444>;
 			enable-method = "psci";
+			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1L>;
+			operating-points-v2 = <&opp_table_cl1>;
 		};
 
 		cpu5: cpu@500 {
@@ -140,6 +151,8 @@
 			capacity-dmips-mhz = <1378>;
 			dynamic-power-coefficient = <444>;
 			enable-method = "psci";
+			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1L>;
+			operating-points-v2 = <&opp_table_cl1>;
 		};
 
 		cpu6: cpu@600 {
@@ -149,6 +162,8 @@
 			capacity-dmips-mhz = <1378>;
 			dynamic-power-coefficient = <444>;
 			enable-method = "psci";
+			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1L>;
+			operating-points-v2 = <&opp_table_cl1>;
 		};
 
 		cpu7: cpu@700 {
@@ -158,6 +173,8 @@
 			capacity-dmips-mhz = <1378>;
 			dynamic-power-coefficient = <499>;
 			enable-method = "psci";
+			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1H>;
+			operating-points-v2 = <&opp_table_cl2>;
 		};
 
 		cpu8: cpu@800 {
@@ -167,6 +184,8 @@
 			capacity-dmips-mhz = <1378>;
 			dynamic-power-coefficient = <499>;
 			enable-method = "psci";
+			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1H>;
+			operating-points-v2 = <&opp_table_cl2>;
 		};
 
 		cpu9: cpu@900 {
@@ -176,6 +195,412 @@
 			capacity-dmips-mhz = <1631>;
 			dynamic-power-coefficient = <991>;
 			enable-method = "psci";
+			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL2>;
+			operating-points-v2 = <&opp_table_cl3>;
+		};
+	};
+
+	opp_table_cl0: opp-table-cl0 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-400000000 {
+			opp-hz = /bits/ 64 <400000000>;
+		};
+
+		opp-576000000 {
+			opp-hz = /bits/ 64 <576000000>;
+		};
+
+		opp-672000000 {
+			opp-hz = /bits/ 64 <672000000>;
+		};
+
+		opp-768000000 {
+			opp-hz = /bits/ 64 <768000000>;
+		};
+
+		opp-864000000 {
+			opp-hz = /bits/ 64 <864000000>;
+		};
+
+		opp-960000000 {
+			opp-hz = /bits/ 64 <960000000>;
+		};
+
+		opp-1056000000 {
+			opp-hz = /bits/ 64 <1056000000>;
+		};
+
+		opp-1152000000 {
+			opp-hz = /bits/ 64 <1152000000>;
+		};
+
+		opp-1248000000 {
+			opp-hz = /bits/ 64 <1248000000>;
+		};
+
+		opp-1344000000 {
+			opp-hz = /bits/ 64 <1344000000>;
+		};
+
+		opp-1440000000 {
+			opp-hz = /bits/ 64 <1440000000>;
+		};
+
+		opp-1536000000 {
+			opp-hz = /bits/ 64 <1536000000>;
+		};
+
+		opp-1632000000 {
+			opp-hz = /bits/ 64 <1632000000>;
+		};
+
+		opp-1728000000 {
+			opp-hz = /bits/ 64 <1728000000>;
+		};
+
+		opp-1824000000 {
+			opp-hz = /bits/ 64 <1824000000>;
+		};
+
+		opp-1920000000 {
+			opp-hz = /bits/ 64 <1920000000>;
+		};
+
+		opp-1959000000 {
+			opp-hz = /bits/ 64 <1959000000>;
+		};
+
+		opp-2016000000 {
+			opp-hz = /bits/ 64 <2016000000>;
+		};
+
+		opp-2112000000 {
+			opp-hz = /bits/ 64 <2112000000>;
+		};
+	};
+
+	opp_table_cl1: opp-table-cl1 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-576000000 {
+			opp-hz = /bits/ 64 <576000000>;
+		};
+
+		opp-672000000 {
+			opp-hz = /bits/ 64 <672000000>;
+		};
+
+		opp-768000000 {
+			opp-hz = /bits/ 64 <768000000>;
+		};
+
+		opp-864000000 {
+			opp-hz = /bits/ 64 <864000000>;
+		};
+
+		opp-960000000 {
+			opp-hz = /bits/ 64 <960000000>;
+		};
+
+		opp-1056000000 {
+			opp-hz = /bits/ 64 <1056000000>;
+		};
+
+		opp-1152000000 {
+			opp-hz = /bits/ 64 <1152000000>;
+		};
+
+		opp-1248000000 {
+			opp-hz = /bits/ 64 <1248000000>;
+		};
+
+		opp-1344000000 {
+			opp-hz = /bits/ 64 <1344000000>;
+		};
+
+		opp-1440000000 {
+			opp-hz = /bits/ 64 <1440000000>;
+		};
+
+		opp-1536000000 {
+			opp-hz = /bits/ 64 <1536000000>;
+		};
+
+		opp-1632000000 {
+			opp-hz = /bits/ 64 <1632000000>;
+		};
+
+		opp-1728000000 {
+			opp-hz = /bits/ 64 <1728000000>;
+		};
+
+		opp-1824000000 {
+			opp-hz = /bits/ 64 <1824000000>;
+		};
+
+		opp-1920000000 {
+			opp-hz = /bits/ 64 <1920000000>;
+		};
+
+		opp-2016000000 {
+			opp-hz = /bits/ 64 <2016000000>;
+		};
+
+		opp-2112000000 {
+			opp-hz = /bits/ 64 <2112000000>;
+		};
+
+		opp-2208000000 {
+			opp-hz = /bits/ 64 <2208000000>;
+		};
+
+		opp-2304000000 {
+			opp-hz = /bits/ 64 <2304000000>;
+		};
+
+		opp-2400000000 {
+			opp-hz = /bits/ 64 <2400000000>;
+		};
+
+		opp-2496000000 {
+			opp-hz = /bits/ 64 <2496000000>;
+		};
+
+		opp-2592000000 {
+			opp-hz = /bits/ 64 <2592000000>;
+		};
+	};
+
+	opp_table_cl2: opp-table-cl2 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-576000000 {
+			opp-hz = /bits/ 64 <576000000>;
+		};
+
+		opp-672000000 {
+			opp-hz = /bits/ 64 <672000000>;
+		};
+
+		opp-768000000 {
+			opp-hz = /bits/ 64 <768000000>;
+		};
+
+		opp-864000000 {
+			opp-hz = /bits/ 64 <864000000>;
+		};
+
+		opp-960000000 {
+			opp-hz = /bits/ 64 <960000000>;
+		};
+
+		opp-1056000000 {
+			opp-hz = /bits/ 64 <1056000000>;
+		};
+
+		opp-1152000000 {
+			opp-hz = /bits/ 64 <1152000000>;
+		};
+
+		opp-1248000000 {
+			opp-hz = /bits/ 64 <1248000000>;
+		};
+
+		opp-1344000000 {
+			opp-hz = /bits/ 64 <1344000000>;
+		};
+
+		opp-1440000000 {
+			opp-hz = /bits/ 64 <1440000000>;
+		};
+
+		opp-1536000000 {
+			opp-hz = /bits/ 64 <1536000000>;
+		};
+
+		opp-1632000000 {
+			opp-hz = /bits/ 64 <1632000000>;
+		};
+
+		opp-1728000000 {
+			opp-hz = /bits/ 64 <1728000000>;
+		};
+
+		opp-1824000000 {
+			opp-hz = /bits/ 64 <1824000000>;
+		};
+
+		opp-1920000000 {
+			opp-hz = /bits/ 64 <1920000000>;
+		};
+
+		opp-2016000000 {
+			opp-hz = /bits/ 64 <2016000000>;
+		};
+
+		opp-2112000000 {
+			opp-hz = /bits/ 64 <2112000000>;
+		};
+
+		opp-2208000000 {
+			opp-hz = /bits/ 64 <2208000000>;
+		};
+
+		opp-2304000000 {
+			opp-hz = /bits/ 64 <2304000000>;
+		};
+
+		opp-2400000000 {
+			opp-hz = /bits/ 64 <2400000000>;
+		};
+
+		opp-2496000000 {
+			opp-hz = /bits/ 64 <2496000000>;
+		};
+
+		opp-2592000000 {
+			opp-hz = /bits/ 64 <2592000000>;
+		};
+
+		opp-2688000000 {
+			opp-hz = /bits/ 64 <2688000000>;
+		};
+
+		opp-2784000000 {
+			opp-hz = /bits/ 64 <2784000000>;
+		};
+
+		opp-2880000000 {
+			opp-hz = /bits/ 64 <2880000000>;
+		};
+
+		opp-2900000000 {
+			opp-hz = /bits/ 64 <2900000000>;
+		};
+	};
+
+	opp_table_cl3: opp-table-cl3 {
+		compatible = "operating-points-v2";
+		opp-shared;
+
+		opp-576000000 {
+			opp-hz = /bits/ 64 <576000000>;
+		};
+
+		opp-672000000 {
+			opp-hz = /bits/ 64 <672000000>;
+		};
+
+		opp-768000000 {
+			opp-hz = /bits/ 64 <768000000>;
+		};
+
+		opp-864000000 {
+			opp-hz = /bits/ 64 <864000000>;
+		};
+
+		opp-960000000 {
+			opp-hz = /bits/ 64 <960000000>;
+		};
+
+		opp-1056000000 {
+			opp-hz = /bits/ 64 <1056000000>;
+		};
+
+		opp-1152000000 {
+			opp-hz = /bits/ 64 <1152000000>;
+		};
+
+		opp-1248000000 {
+			opp-hz = /bits/ 64 <1248000000>;
+		};
+
+		opp-1344000000 {
+			opp-hz = /bits/ 64 <1344000000>;
+		};
+
+		opp-1440000000 {
+			opp-hz = /bits/ 64 <1440000000>;
+		};
+
+		opp-1536000000 {
+			opp-hz = /bits/ 64 <1536000000>;
+		};
+
+		opp-1632000000 {
+			opp-hz = /bits/ 64 <1632000000>;
+		};
+
+		opp-1728000000 {
+			opp-hz = /bits/ 64 <1728000000>;
+		};
+
+		opp-1824000000 {
+			opp-hz = /bits/ 64 <1824000000>;
+		};
+
+		opp-1920000000 {
+			opp-hz = /bits/ 64 <1920000000>;
+		};
+
+		opp-2016000000 {
+			opp-hz = /bits/ 64 <2016000000>;
+		};
+
+		opp-2112000000 {
+			opp-hz = /bits/ 64 <2112000000>;
+		};
+
+		opp-2208000000 {
+			opp-hz = /bits/ 64 <2208000000>;
+		};
+
+		opp-2304000000 {
+			opp-hz = /bits/ 64 <2304000000>;
+		};
+
+		opp-2400000000 {
+			opp-hz = /bits/ 64 <2400000000>;
+		};
+
+		opp-2496000000 {
+			opp-hz = /bits/ 64 <2496000000>;
+		};
+
+		opp-2592000000 {
+			opp-hz = /bits/ 64 <2592000000>;
+		};
+
+		opp-2688000000 {
+			opp-hz = /bits/ 64 <2688000000>;
+		};
+
+		opp-2784000000 {
+			opp-hz = /bits/ 64 <2784000000>;
+		};
+
+		opp-2880000000 {
+			opp-hz = /bits/ 64 <2880000000>;
+		};
+
+		opp-2976000000 {
+			opp-hz = /bits/ 64 <2976000000>;
+		};
+
+		opp-3072000000 {
+			opp-hz = /bits/ 64 <3072000000>;
+		};
+
+		opp-3168000000 {
+			opp-hz = /bits/ 64 <3168000000>;
+		};
+
+		opp-3226000000 {
+			opp-hz = /bits/ 64 <3226000000>;
 		};
 	};
 
@@ -280,8 +705,17 @@
 
 	acpm_ipc: power-management-acpm {
 		compatible = "samsung,exynos2400-acpm-ipc";
+		#clock-cells = <1>;
 		mboxes = <&ap2apm_mailbox>;
 		shmem = <&apm_sram>;
+
+		/* The firmware doesn't report the boot rates, so request them. */
+		assigned-clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL0>,
+				  <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1L>,
+				  <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1H>,
+				  <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL2>;
+		assigned-clock-rates = <1440000000>, <1440000000>,
+				       <1440000000>, <1440000000>;
 	};
 
 	soc: soc@0 {
