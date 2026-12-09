@@ -40,6 +40,12 @@
 #define ACPM_TX_TIMEOUT_US		500000
 
 #define ACPM_GS101_INITDATA_BASE	0xa000
+#define ACPM_EXYNOS2400_ACPM_INITDATA_BASE	0x9d00
+#define ACPM_EXYNOS2400_ESCA_INITDATA_BASE	0x6800
+
+#define ACPM_CHAN_QLEN			GENMASK(7, 0)
+#define ACPM_CHAN_MLEN			GENMASK(15, 8)
+#define ACPM_CHAN_ID			GENMASK(7, 0)
 
 /**
  * struct acpm_shmem - shared memory configuration information.
@@ -85,6 +91,41 @@ struct acpm_chan_shmem {
 	u32 qlen;
 	u32 mlen;
 	u32 reserved2[2];
+	u32 poll_completion;
+};
+
+/**
+ * struct acpm_chan_shmem_compact - descriptor of a shared memory channel, as
+ * found in the firmware of the Exynos2400.
+ *
+ * The queue geometry and the poll flag are packed in single bytes, and there
+ * are no unused fields between the RX and TX queue pointers.
+ *
+ * @id:			channel ID, in the lowest byte.
+ * @reserved:		unused fields: mailbox status field, owner and type.
+ * @mbox_addr:		address of the mailbox the channel belongs to.
+ * @rx_rear:		rear pointer of APM RX queue (TX for AP).
+ * @rx_front:		front pointer of APM RX queue (TX for AP).
+ * @rx_base:		base address of APM RX queue (TX for AP).
+ * @tx_rear:		rear pointer of APM TX queue (RX for AP).
+ * @tx_front:		front pointer of APM TX queue (RX for AP).
+ * @tx_base:		base address of APM TX queue (RX for AP).
+ * @qinfo:		queue length in the lowest byte, message length in the
+ *			next one. Applies to both TX/RX queues.
+ * @poll_completion:	true when the channel works on polling, in the lowest
+ *			byte. Not used, see acpm_chan_shmem_get_params_compact().
+ */
+struct acpm_chan_shmem_compact {
+	u32 id;
+	u32 reserved[2];
+	u32 mbox_addr;
+	u32 rx_rear;
+	u32 rx_front;
+	u32 rx_base;
+	u32 tx_rear;
+	u32 tx_front;
+	u32 tx_base;
+	u32 qinfo;
 	u32 poll_completion;
 };
 
@@ -182,11 +223,17 @@ struct acpm_info {
 /**
  * struct acpm_match_data - of_device_id data.
  * @initdata_base:	offset in SRAM where the channels configuration resides.
- * @acpm_clk_dev_name:	base name for the ACPM clocks device that we're registering.
+ * @acpm_clk_dev_name:	base name for the ACPM clocks device that we're registering,
+ *			NULL if the firmware doesn't provide clocks.
+ * @chan_shmem_size:	size of one channel descriptor in SRAM.
+ * @get_chan_params:	parses one channel descriptor.
  */
 struct acpm_match_data {
 	loff_t initdata_base;
 	const char *acpm_clk_dev_name;
+	size_t chan_shmem_size;
+	void (*get_chan_params)(struct acpm_chan *achan,
+				void __iomem *chan_shmem);
 };
 
 #define client_to_acpm_chan(c) container_of(c, struct acpm_chan, cl)
@@ -541,14 +588,15 @@ void acpm_set_xfer(struct acpm_xfer *xfer, u32 *cmd, size_t cmdcnt,
 }
 
 /**
- * acpm_chan_shmem_get_params() - get channel parameters and addresses of the
- * TX/RX queues.
+ * acpm_chan_shmem_get_params_gs101() - get channel parameters and addresses of
+ * the TX/RX queues.
  * @achan:	ACPM channel info.
- * @chan_shmem:	__iomem pointer to a channel described in shared memory.
+ * @shmem:	__iomem pointer to a channel described in shared memory.
  */
-static void acpm_chan_shmem_get_params(struct acpm_chan *achan,
-				struct acpm_chan_shmem __iomem *chan_shmem)
+static void acpm_chan_shmem_get_params_gs101(struct acpm_chan *achan,
+					     void __iomem *shmem)
 {
+	struct acpm_chan_shmem __iomem *chan_shmem = shmem;
 	void __iomem *base = achan->acpm->sram_base;
 	struct acpm_queue *rx = &achan->rx;
 	struct acpm_queue *tx = &achan->tx;
@@ -557,6 +605,42 @@ static void acpm_chan_shmem_get_params(struct acpm_chan *achan,
 	achan->poll_completion = readl(&chan_shmem->poll_completion);
 	achan->id = readl(&chan_shmem->id);
 	achan->qlen = readl(&chan_shmem->qlen);
+
+	tx->base = base + readl(&chan_shmem->rx_base);
+	tx->rear = base + readl(&chan_shmem->rx_rear);
+	tx->front = base + readl(&chan_shmem->rx_front);
+
+	rx->base = base + readl(&chan_shmem->tx_base);
+	rx->rear = base + readl(&chan_shmem->tx_rear);
+	rx->front = base + readl(&chan_shmem->tx_front);
+
+	dev_vdbg(achan->acpm->dev, "ID = %d poll = %d, mlen = %d, qlen = %d\n",
+		 achan->id, achan->poll_completion, achan->mlen, achan->qlen);
+}
+
+/**
+ * acpm_chan_shmem_get_params_compact() - same as the gs101 variant, for the
+ * channel descriptor layout of the Exynos2400.
+ * @achan:	ACPM channel info.
+ * @shmem:	__iomem pointer to a channel described in shared memory.
+ */
+static void acpm_chan_shmem_get_params_compact(struct acpm_chan *achan,
+					       void __iomem *shmem)
+{
+	struct acpm_chan_shmem_compact __iomem *chan_shmem = shmem;
+	void __iomem *base = achan->acpm->sram_base;
+	struct acpm_queue *rx = &achan->rx;
+	struct acpm_queue *tx = &achan->tx;
+	u32 qinfo = readl(&chan_shmem->qinfo);
+
+	achan->id = FIELD_GET(ACPM_CHAN_ID, readl(&chan_shmem->id));
+	achan->qlen = FIELD_GET(ACPM_CHAN_QLEN, qinfo);
+	achan->mlen = FIELD_GET(ACPM_CHAN_MLEN, qinfo);
+	/*
+	 * The mailbox interrupts are masked, so the responses of the channels
+	 * the firmware flags for interrupt mode have to be polled as well.
+	 */
+	achan->poll_completion = true;
 
 	tx->base = base + readl(&chan_shmem->rx_base);
 	tx->rear = base + readl(&chan_shmem->rx_rear);
@@ -622,10 +706,11 @@ static void acpm_free_mbox_chans(void *data)
  *
  * Return: 0 on success, -errno otherwise.
  */
-static int acpm_channels_init(struct acpm_info *acpm)
+static int acpm_channels_init(struct acpm_info *acpm,
+			      const struct acpm_match_data *match_data)
 {
 	struct acpm_shmem __iomem *shmem = acpm->shmem;
-	struct acpm_chan_shmem __iomem *chans_shmem;
+	void __iomem *chans_shmem;
 	struct device *dev = acpm->dev;
 	int i, ret;
 
@@ -641,13 +726,14 @@ static int acpm_channels_init(struct acpm_info *acpm)
 	chans_shmem = acpm->sram_base + readl(&shmem->chans);
 
 	for (i = 0; i < acpm->num_chans; i++) {
-		struct acpm_chan_shmem __iomem *chan_shmem = &chans_shmem[i];
+		void __iomem *chan_shmem = chans_shmem +
+					   i * match_data->chan_shmem_size;
 		struct acpm_chan *achan = &acpm->chans[i];
 		struct mbox_client *cl = &achan->cl;
 
 		achan->acpm = acpm;
 
-		acpm_chan_shmem_get_params(achan, chan_shmem);
+		match_data->get_chan_params(achan, chan_shmem);
 
 		ret = acpm_achan_alloc_cmds(achan);
 		if (ret)
@@ -733,13 +819,16 @@ static int acpm_probe(struct platform_device *pdev)
 	acpm->shmem = acpm->sram_base + match_data->initdata_base;
 	acpm->dev = dev;
 
-	ret = acpm_channels_init(acpm);
+	ret = acpm_channels_init(acpm, match_data);
 	if (ret)
 		return ret;
 
 	acpm->handle.ops = &exynos_acpm_driver_ops;
 
 	platform_set_drvdata(pdev, acpm);
+
+	if (!match_data->acpm_clk_dev_name)
+		return devm_of_platform_populate(dev);
 
 	acpm_clk_pdev = platform_device_register_data(dev,
 						match_data->acpm_clk_dev_name,
@@ -878,12 +967,33 @@ EXPORT_SYMBOL_GPL(devm_acpm_get_by_phandle);
 static const struct acpm_match_data acpm_gs101 = {
 	.initdata_base = ACPM_GS101_INITDATA_BASE,
 	.acpm_clk_dev_name = "gs101-acpm-clk",
+	.chan_shmem_size = sizeof(struct acpm_chan_shmem),
+	.get_chan_params = acpm_chan_shmem_get_params_gs101,
+};
+
+static const struct acpm_match_data acpm_exynos2400_acpm = {
+	.initdata_base = ACPM_EXYNOS2400_ACPM_INITDATA_BASE,
+	.acpm_clk_dev_name = "exynos2400-acpm-clk",
+	.chan_shmem_size = sizeof(struct acpm_chan_shmem_compact),
+	.get_chan_params = acpm_chan_shmem_get_params_compact,
+};
+
+static const struct acpm_match_data acpm_exynos2400_esca = {
+	.initdata_base = ACPM_EXYNOS2400_ESCA_INITDATA_BASE,
+	.chan_shmem_size = sizeof(struct acpm_chan_shmem_compact),
+	.get_chan_params = acpm_chan_shmem_get_params_compact,
 };
 
 static const struct of_device_id acpm_match[] = {
 	{
 		.compatible = "google,gs101-acpm-ipc",
 		.data = &acpm_gs101,
+	}, {
+		.compatible = "samsung,exynos2400-acpm-ipc",
+		.data = &acpm_exynos2400_acpm,
+	}, {
+		.compatible = "samsung,exynos2400-esca-ipc",
+		.data = &acpm_exynos2400_esca,
 	},
 	{},
 };
