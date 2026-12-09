@@ -236,6 +236,14 @@
 		clock-output-names = "dout_cmu_peric1_ip1";
 	};
 
+	/* Placeholder for the CMU_APM clock of the mailboxes. */
+	apm_pclk: clock-apm-pclk {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <200000000>;
+		clock-output-names = "apm-pclk";
+	};
+
 	usb_bus_clk: clock-usb-bus {
 		compatible = "fixed-clock";
 		#clock-cells = <0>;
@@ -264,11 +272,39 @@
 		clock-output-names = "ufs-ref";
 	};
 
+	esca_ipc: power-management-esca {
+		compatible = "samsung,exynos2400-esca-ipc";
+		mboxes = <&ap2esca_mailbox>;
+		shmem = <&esca_sram>;
+	};
+
+	acpm_ipc: power-management-acpm {
+		compatible = "samsung,exynos2400-acpm-ipc";
+		mboxes = <&ap2apm_mailbox>;
+		shmem = <&apm_sram>;
+	};
+
 	soc: soc@0 {
 		compatible = "simple-bus";
 		#address-cells = <2>;
 		#size-cells = <2>;
 		ranges = <0x0 0x0 0x0 0x0 0x1 0x0>;
+
+		esca_sram: sram@208f000 {
+			compatible = "mmio-sram";
+			reg = <0x0 0x208f000 0x0 0x8000>;
+			ranges = <0x0 0x0 0x208f000 0x8000>;
+			#address-cells = <1>;
+			#size-cells = <1>;
+		};
+
+		apm_sram: sram@2055000 {
+			compatible = "mmio-sram";
+			reg = <0x0 0x2055000 0x0 0x3a000>;
+			ranges = <0x0 0x0 0x2055000 0x3a000>;
+			#address-cells = <1>;
+			#size-cells = <1>;
+		};
 
 		gic: interrupt-controller@10200000 {
 			compatible = "arm,gic-v3";
@@ -424,6 +460,25 @@
 				 <&cmu_top_peric1_ip0>,
 				 <&cmu_top_peric1_ip1>;
 			clock-names = "oscclk", "noc", "ip0", "ip1";
+		};
+
+		ap2esca_mailbox: mailbox@12ab0000 {
+			compatible = "samsung,exynos2400-esca-mbox";
+			reg = <0x0 0x12ab0000 0x0 0x1000>;
+			clocks = <&apm_pclk>;
+			clock-names = "pclk";
+			interrupts = <GIC_SPI 42 IRQ_TYPE_LEVEL_HIGH>;
+			#mbox-cells = <0>;
+		};
+
+		ap2apm_mailbox: mailbox@12b90000 {
+			compatible = "samsung,exynos2400-mbox",
+				     "samsung,exynos850-mbox";
+			reg = <0x0 0x12b90000 0x0 0x1000>;
+			clocks = <&apm_pclk>;
+			clock-names = "pclk";
+			interrupts = <GIC_SPI 344 IRQ_TYPE_LEVEL_HIGH>;
+			#mbox-cells = <0>;
 		};
 
 		syscon_peric1_2: syscon@11022000 {
