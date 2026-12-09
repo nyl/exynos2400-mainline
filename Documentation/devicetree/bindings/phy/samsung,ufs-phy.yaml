@@ -16,17 +16,21 @@ properties:
   compatible:
     enum:
       - google,gs101-ufs-phy
+      - samsung,exynos2400-ufs-phy
       - samsung,exynos7-ufs-phy
       - samsung,exynosautov9-ufs-phy
       - samsung,exynosautov920-ufs-phy
       - tesla,fsd-ufs-phy
 
   reg:
-    maxItems: 1
+    minItems: 1
+    maxItems: 2
 
   reg-names:
+    minItems: 1
     items:
       - const: phy-pma
+      - const: phy-pcs
 
   clocks:
     minItems: 1
@@ -62,6 +66,24 @@ required:
   - samsung,pmu-syscon
 
 allOf:
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: samsung,exynos2400-ufs-phy
+    then:
+      properties:
+        reg:
+          minItems: 2
+        reg-names:
+          minItems: 2
+    else:
+      properties:
+        reg:
+          maxItems: 1
+        reg-names:
+          maxItems: 1
+
   - if:
       properties:
         compatible:
