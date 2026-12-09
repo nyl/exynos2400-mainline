@@ -10,6 +10,7 @@
 #include <dt-bindings/clock/samsung,exynos2400-cmu.h>
 #include <dt-bindings/clock/samsung,exynos2400-acpm.h>
 #include <dt-bindings/soc/samsung,exynos-usi.h>
+#include <dt-bindings/thermal/thermal.h>
 
 / {
 	compatible = "samsung,exynos2400";
@@ -97,6 +98,7 @@
 			dynamic-power-coefficient = <170>;
 			enable-method = "psci";
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL0>;
+			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl0>;
 		};
 
@@ -108,6 +110,7 @@
 			dynamic-power-coefficient = <170>;
 			enable-method = "psci";
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL0>;
+			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl0>;
 		};
 
@@ -119,6 +122,7 @@
 			dynamic-power-coefficient = <170>;
 			enable-method = "psci";
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL0>;
+			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl0>;
 		};
 
@@ -130,6 +134,7 @@
 			dynamic-power-coefficient = <170>;
 			enable-method = "psci";
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL0>;
+			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl0>;
 		};
 
@@ -141,6 +146,7 @@
 			dynamic-power-coefficient = <444>;
 			enable-method = "psci";
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1L>;
+			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl1>;
 		};
 
@@ -152,6 +158,7 @@
 			dynamic-power-coefficient = <444>;
 			enable-method = "psci";
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1L>;
+			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl1>;
 		};
 
@@ -163,6 +170,7 @@
 			dynamic-power-coefficient = <444>;
 			enable-method = "psci";
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1L>;
+			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl1>;
 		};
 
@@ -174,6 +182,7 @@
 			dynamic-power-coefficient = <499>;
 			enable-method = "psci";
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1H>;
+			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl2>;
 		};
 
@@ -185,6 +194,7 @@
 			dynamic-power-coefficient = <499>;
 			enable-method = "psci";
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1H>;
+			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl2>;
 		};
 
@@ -196,6 +206,7 @@
 			dynamic-power-coefficient = <991>;
 			enable-method = "psci";
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL2>;
+			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl3>;
 		};
 	};
@@ -718,6 +729,12 @@
 				       <1440000000>, <1440000000>;
 	};
 
+	tmu: thermal-sensor {
+		compatible = "samsung,exynos2400-tmu";
+		#thermal-sensor-cells = <1>;
+		samsung,acpm-ipc = <&esca_ipc>;
+	};
+
 	soc: soc@0 {
 		compatible = "simple-bus";
 		#address-cells = <2>;
@@ -1019,6 +1036,244 @@
 			reg = <0x0 0x18030000 0x0 0x1000>;
 			interrupts = <GIC_SPI 409 IRQ_TYPE_LEVEL_HIGH>;
 			status = "disabled";
+		};
+	};
+
+	thermal-zones {
+		big-thermal {
+			polling-delay-passive = <100>;
+			polling-delay = <1000>;
+			thermal-sensors = <&tmu 0>;
+
+			trips {
+				big_alert: trip-alert {
+					temperature = <75000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				big_hot: trip-hot {
+					temperature = <95000>;
+					hysteresis = <5000>;
+					type = "hot";
+				};
+
+				big_crit: trip-crit {
+					temperature = <115000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+			};
+
+			cooling-maps {
+				map0 {
+					trip = <&big_alert>;
+					cooling-device = <&cpu9 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+				};
+			};
+		};
+
+		midh-thermal {
+			polling-delay-passive = <100>;
+			polling-delay = <1000>;
+			thermal-sensors = <&tmu 1>;
+
+			trips {
+				midh_alert: trip-alert {
+					temperature = <75000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				midh_hot: trip-hot {
+					temperature = <95000>;
+					hysteresis = <5000>;
+					type = "hot";
+				};
+
+				midh_crit: trip-crit {
+					temperature = <115000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+			};
+
+			cooling-maps {
+				map0 {
+					trip = <&midh_alert>;
+					cooling-device = <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+				};
+			};
+		};
+
+		midl-thermal {
+			polling-delay-passive = <100>;
+			polling-delay = <1000>;
+			thermal-sensors = <&tmu 2>;
+
+			trips {
+				midl_alert: trip-alert {
+					temperature = <75000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				midl_hot: trip-hot {
+					temperature = <95000>;
+					hysteresis = <5000>;
+					type = "hot";
+				};
+
+				midl_crit: trip-crit {
+					temperature = <115000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+			};
+
+			cooling-maps {
+				map0 {
+					trip = <&midl_alert>;
+					cooling-device = <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+				};
+			};
+		};
+
+		little-thermal {
+			polling-delay-passive = <100>;
+			polling-delay = <1000>;
+			thermal-sensors = <&tmu 3>;
+
+			trips {
+				little_alert: trip-alert {
+					temperature = <75000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				little_hot: trip-hot {
+					temperature = <95000>;
+					hysteresis = <5000>;
+					type = "hot";
+				};
+
+				little_crit: trip-crit {
+					temperature = <115000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+			};
+
+			cooling-maps {
+				map0 {
+					trip = <&little_alert>;
+					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+				};
+			};
+		};
+
+		g3d-thermal {
+			polling-delay-passive = <100>;
+			polling-delay = <1000>;
+			thermal-sensors = <&tmu 4>;
+
+			trips {
+				g3d_alert: trip-alert {
+					temperature = <75000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				g3d_hot: trip-hot {
+					temperature = <95000>;
+					hysteresis = <5000>;
+					type = "hot";
+				};
+
+				g3d_crit: trip-crit {
+					temperature = <115000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+			};
+		};
+
+		isp-thermal {
+			polling-delay-passive = <100>;
+			polling-delay = <1000>;
+			thermal-sensors = <&tmu 5>;
+
+			trips {
+				isp_alert: trip-alert {
+					temperature = <75000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				isp_hot: trip-hot {
+					temperature = <95000>;
+					hysteresis = <5000>;
+					type = "hot";
+				};
+
+				isp_crit: trip-crit {
+					temperature = <115000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+			};
+		};
+
+		npu-thermal {
+			polling-delay-passive = <100>;
+			polling-delay = <1000>;
+			thermal-sensors = <&tmu 6>;
+
+			trips {
+				npu_alert: trip-alert {
+					temperature = <75000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				npu_hot: trip-hot {
+					temperature = <95000>;
+					hysteresis = <5000>;
+					type = "hot";
+				};
+
+				npu_crit: trip-crit {
+					temperature = <115000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+			};
+		};
+
+		cp-thermal {
+			polling-delay-passive = <100>;
+			polling-delay = <1000>;
+			thermal-sensors = <&tmu 7>;
+
+			trips {
+				cp_alert: trip-alert {
+					temperature = <75000>;
+					hysteresis = <5000>;
+					type = "passive";
+				};
+
+				cp_hot: trip-hot {
+					temperature = <95000>;
+					hysteresis = <5000>;
+					type = "hot";
+				};
+
+				cp_crit: trip-crit {
+					temperature = <115000>;
+					hysteresis = <0>;
+					type = "critical";
+				};
+			};
 		};
 	};
 };
