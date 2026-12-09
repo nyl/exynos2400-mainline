@@ -15,6 +15,7 @@
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <linux/types.h>
+#include <linux/units.h>
 
 struct acpm_clk {
 	u32 id;
@@ -35,6 +36,8 @@ struct acpm_clk_driver_data {
 	unsigned int mbox_chan_id;
 	/* The firmware only reports what was requested, so remember the rate. */
 	bool cache_rate;
+	/* Rate reported until the first request, as the firmware cannot tell it. */
+	unsigned long initial_rate;
 	/* For SoCs where ACPM firmware doesn't implement get_rate call */
 	unsigned long (*get_rate)(struct clk_hw *clk, unsigned long parent_rate);
 };
@@ -111,6 +114,8 @@ static const struct acpm_clk_driver_data acpm_clk_exynos2400_acpm = {
 	.nr_clks = ARRAY_SIZE(exynos2400_acpm_clks),
 	.mbox_chan_id = 11,
 	.cache_rate = true,
+	/* A rate all the CPU OPP tables list, so that cpufreq can start. */
+	.initial_rate = 576 * HZ_PER_MHZ,
 };
 
 static unsigned long acpm_clk_recalc_rate(struct clk_hw *hw,
@@ -214,6 +219,7 @@ static int acpm_clk_probe(struct platform_device *pdev)
 		 * are sequential and do not have gaps.
 		 */
 		aclk->drv_data = drv_data;
+		aclk->rate = drv_data->initial_rate;
 		aclk->id = i;
 		aclk->handle = acpm_handle;
 		aclk->mbox_chan_id = mbox_chan_id;
