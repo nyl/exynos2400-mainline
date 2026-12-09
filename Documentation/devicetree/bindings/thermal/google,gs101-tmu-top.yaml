@@ -25,7 +25,9 @@ description:
 
 properties:
   compatible:
-    const: google,gs101-tmu-top
+    enum:
+      - google,gs101-tmu-top
+      - samsung,exynos2400-tmu
 
   reg:
     maxItems: 1
@@ -46,11 +48,25 @@ properties:
 
 required:
   - compatible
-  - reg
-  - clocks
-  - interrupts
   - "#thermal-sensor-cells"
   - samsung,acpm-ipc
+
+allOf:
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: google,gs101-tmu-top
+    then:
+      required:
+        - reg
+        - clocks
+        - interrupts
+    else:
+      properties:
+        reg: false
+        clocks: false
+        interrupts: false
 
 additionalProperties: false
 
@@ -66,4 +82,10 @@ examples:
         interrupts = <GIC_SPI 769 IRQ_TYPE_LEVEL_HIGH 0>;
         #thermal-sensor-cells = <1>;
         samsung,acpm-ipc = <&acpm_ipc>;
+    };
+  - |
+    thermal-sensor {
+        compatible = "samsung,exynos2400-tmu";
+        #thermal-sensor-cells = <1>;
+        samsung,acpm-ipc = <&esca_ipc>;
     };
