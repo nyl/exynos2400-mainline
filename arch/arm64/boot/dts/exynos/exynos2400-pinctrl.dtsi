@@ -103,6 +103,13 @@
 		gpio-controller;
 		#gpio-cells = <2>;
 	};
+
+	tsp_int: tsp-int-pins {
+		samsung,pins = "gpa1-2";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pin-drv = <EXYNOS7_PIN_DRV_LV1>;
+	};
 };
 
 &pinctrl_cmgp {
