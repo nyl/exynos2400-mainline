@@ -33,14 +33,19 @@ void samsung_ufs_phy_config(struct samsung_ufs_phy *phy,
 			    u8 lane)
 {
 	enum {LANE_0, LANE_1}; /* lane index */
+	bool pcs = cfg->id == PHY_PCS_COMN_BLK || cfg->id == PHY_PCS_RX_BLK;
+	void __iomem *base = pcs ? phy->reg_pcs : phy->reg_pma;
+
+	if (!base)
+		return;
 
 	switch (lane) {
 	case LANE_0:
-		writel(cfg->val, (phy)->reg_pma + cfg->off_0);
+		writel(cfg->val, base + cfg->off_0);
 		break;
 	case LANE_1:
-		if (cfg->id == PHY_TRSV_BLK)
-			writel(cfg->val, (phy)->reg_pma + cfg->off_1);
+		if (cfg->id == PHY_TRSV_BLK || cfg->id == PHY_PCS_RX_BLK)
+			writel(cfg->val, base + cfg->off_1);
 		break;
 	}
 }
@@ -280,6 +285,7 @@ static int samsung_ufs_phy_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
 	const struct of_device_id *match;
+	struct resource *res;
 	struct samsung_ufs_phy *phy;
 	struct phy *gen_phy;
 	struct phy_provider *phy_provider;
@@ -304,6 +310,15 @@ static int samsung_ufs_phy_probe(struct platform_device *pdev)
 	if (IS_ERR(phy->reg_pma)) {
 		err = PTR_ERR(phy->reg_pma);
 		goto out;
+	}
+
+	res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "phy-pcs");
+	if (res) {
+		phy->reg_pcs = devm_ioremap_resource(dev, res);
+		if (IS_ERR(phy->reg_pcs)) {
+			err = PTR_ERR(phy->reg_pcs);
+			goto out;
+		}
 	}
 
 	phy->reg_pmu = syscon_regmap_lookup_by_phandle(dev->of_node,

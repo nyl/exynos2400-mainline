@@ -15,6 +15,8 @@
 
 #define PHY_COMN_BLK	1
 #define PHY_TRSV_BLK	2
+#define PHY_PCS_COMN_BLK	3
+#define PHY_PCS_RX_BLK	4
 #define END_UFS_PHY_CFG { 0 }
 #define PHY_TRSV_CH_OFFSET	0x30
 #define PHY_APB_ADDR(off)	((off) << 2)
@@ -126,6 +128,7 @@ struct samsung_ufs_phy_drvdata {
 struct samsung_ufs_phy {
 	struct device *dev;
 	void __iomem *reg_pma;
+	void __iomem *reg_pcs;
 	struct regmap *reg_pmu;
 	struct clk_bulk_data *clks;
 	const struct samsung_ufs_phy_drvdata *drvdata;
