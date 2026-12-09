@@ -1508,6 +1508,15 @@ config REGULATOR_S5M8767
 	 via I2C bus. S5M8767A have 9 Bucks and 28 LDOs output and
 	 supports DVS mode with 8bits of output voltage control.
 
+config REGULATOR_S2MPS27
+	tristate "Samsung S2MPS27 voltage regulator, over ACPM"
+	depends on EXYNOS_ACPM_PROTOCOL || COMPILE_TEST
+	select REGMAP
+	help
+	  This driver supports the LDO regulators of the Samsung S2MPS27
+	  PMIC, found on the Exynos2400, which the ACPM firmware gives
+	  access to.
+
 config REGULATOR_SC2730
 	tristate "Spreadtrum SC2730 power regulator driver"
 	depends on MFD_SC27XX_PMIC || COMPILE_TEST
