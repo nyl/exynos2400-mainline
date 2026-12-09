@@ -343,9 +343,18 @@ static int exynos_snps_eusb2_hsphy_init(struct phy *p)
 
 	snps_eusb2_hsphy_write_mask(phy->base, EXYNOS_USB_PHY_HS_PHY_CTRL_RST,
 				    USB_PHY_RST_MASK, 0);
+	fsleep(10); /* REXT calibration */
 
 	snps_eusb2_hsphy_write_mask(phy->base, EXYNOS_USB_PHY_HS_PHY_CTRL_COMMON,
 				    PHY_ENABLE, PHY_ENABLE);
+	fsleep(1000); /* REXT calibration */
+
+	/*
+	 * Wait for the PHY to power up (T4, utmi_clk starts toggling) and to
+	 * finish the eUSB2 Port Reset (ESE1, T5) towards the repeater before
+	 * releasing the UTMI port reset.
+	 */
+	fsleep(2528);
 
 	snps_eusb2_hsphy_write_mask(phy->base, EXYNOS_USB_PHY_HS_PHY_CTRL_RST,
 				    UTMI_PORT_RST_MASK, 0);
