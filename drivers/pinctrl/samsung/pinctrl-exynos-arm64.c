@@ -373,14 +373,12 @@ static const struct samsung_pin_ctrl exynos2400_pin_ctrl[] = {
 	{
 		.pin_banks	= exynos2400_pin_banks0,
 		.nr_banks	= ARRAY_SIZE(exynos2400_pin_banks0),
-		.eint_gpio_init = exynos_eint_gpio_init,
 		.eint_wkup_init = exynos_eint_wkup_init,
 		.suspend	= exynos_pinctrl_suspend,
 		.resume		= exynos_pinctrl_resume,
 	}, {
 		.pin_banks	= exynos2400_pin_banks1,
 		.nr_banks	= ARRAY_SIZE(exynos2400_pin_banks1),
-		.eint_gpio_init = exynos_eint_gpio_init,
 		.eint_wkup_init = exynos_eint_wkup_init,
 		.suspend	= exynos_pinctrl_suspend,
 		.resume		= exynos_pinctrl_resume,
