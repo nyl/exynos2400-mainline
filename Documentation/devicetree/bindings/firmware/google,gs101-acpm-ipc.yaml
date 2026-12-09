@@ -36,10 +36,6 @@ properties:
       appropriately with the clock scaling. The argument is the ID of the
       clock contained by the firmware messages.
 
-  assigned-clocks: true
-
-  assigned-clock-rates: true
-
   mboxes:
     maxItems: 1
 
