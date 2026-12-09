@@ -460,6 +460,36 @@
 			};
 		};
 
+		usi_spi_9: usi@110900c0 {
+			compatible = "samsung,exynos2400-usi", "samsung,exynos850-usi";
+			reg = <0x0 0x110900c0 0x0 0x20>;
+			samsung,sysreg = <&syscon_peric1_2 0x40>;
+			samsung,mode = <USI_MODE_SPI>;
+			#address-cells = <2>;
+			#size-cells = <2>;
+			ranges;
+			clocks = <&cmu_peric1 CLK_MOUT_PERIC1_NOC_USER>,
+				 <&cmu_peric1 CLK_DOUT_PERIC1_USI09>;
+			clock-names = "pclk", "ipclk";
+			status = "disabled";
+
+			spi_9: spi@11090000 {
+				compatible = "samsung,exynos2400-spi",
+					     "samsung,exynos850-spi";
+				reg = <0x0 0x11090000 0x0 0x30>;
+				interrupts = <GIC_SPI 581 IRQ_TYPE_LEVEL_HIGH>;
+				clocks = <&cmu_peric1 CLK_MOUT_PERIC1_NOC_USER>,
+					 <&cmu_peric1 CLK_DOUT_PERIC1_USI09>;
+				clock-names = "spi", "spi_busclk0";
+				pinctrl-0 = <&spi9_bus>;
+				pinctrl-names = "default";
+				num-cs = <1>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+				status = "disabled";
+			};
+		};
+
 		sysreg_ufs: syscon@17020000 {
 			compatible = "samsung,exynos2400-ufs-sysreg", "syscon";
 			reg = <0x0 0x17020000 0x0 0x1000>;
