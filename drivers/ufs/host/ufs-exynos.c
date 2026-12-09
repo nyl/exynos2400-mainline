@@ -105,6 +105,7 @@
 #define UFS_GS101_RD_SHARABLE		BIT(0)
 #define UFS_GS101_SHARABLE		(UFS_GS101_WR_SHARABLE | \
 					 UFS_GS101_RD_SHARABLE)
+#define UFS_EXYNOS2400_SHARABLE		(BIT(21) | BIT(20))
 #define UFS_SHAREABILITY_OFFSET		0x710
 
 /* Multi-host registers */
@@ -1394,6 +1395,16 @@ static void exynos_ufs_fmp_init(struct ufs_hba *hba, struct exynos_ufs *ufs)
 	 * is needed to make the hardware use the larger PRDT entry size.
 	 */
 	BUILD_BUG_ON(sizeof(struct fmp_sg_entry) != 128);
+	if (of_device_is_compatible(hba->dev->of_node, "samsung,exynos2400-ufs")) {
+		arm_smccc_smc(0x820018f1, 0, SMU_EMBEDDED, 0, 0, 0, 0, 0, &res);
+		if (res.a0)
+			dev_warn(hba->dev, "SMC_CMD_FMP failed: %ld\n", res.a0);
+
+		arm_smccc_smc(0x82001850, SMU_INIT, SMU_EMBEDDED, 0, 0, 0, 0, 0, &res);
+		if (res.a0)
+			dev_warn(hba->dev, "SMC_CMD_SMU(32) failed: %ld\n", res.a0);
+		return;
+	}
 	arm_smccc_smc(SMC_CMD_FMP_SECURITY, 0, SMU_EMBEDDED, CFG_DESCTYPE_3,
 		      0, 0, 0, 0, &res);
 	if (res.a0) {
@@ -2311,9 +2322,103 @@ static const struct exynos_ufs_drv_data exynosautov920_ufs_drvs = {
 	.pre_pwr_change         = exynosautov920_ufs_pre_pwr_change,
 };
 
+static struct exynos_ufs_uic_attr exynos2400_uic_attr = {
+	.tx_trailingclks		= 0x10,
+	.tx_dif_p_nsec			= 3000000,	/* unit: ns */
+	.tx_dif_n_nsec			= 1000000,	/* unit: ns */
+	.tx_high_z_cnt_nsec		= 20000,	/* unit: ns */
+	.tx_base_unit_nsec		= 100000,	/* unit: ns */
+	.tx_gran_unit_nsec		= 4000,		/* unit: ns */
+	.tx_sleep_cnt			= 1000,		/* unit: ns */
+	.tx_min_activatetime		= 10,		/* unit: us */
+	.rx_filler_enable		= 0x2,
+	.rx_dif_p_nsec			= 1000000,	/* unit: ns */
+	.rx_hibern8_wait_nsec		= 4000000,	/* unit: ns */
+	.rx_base_unit_nsec		= 100000,	/* unit: ns */
+	.rx_gran_unit_nsec		= 4000,		/* unit: ns */
+	.rx_sleep_cnt			= 1280,		/* unit: ns */
+	.rx_stall_cnt			= 320,		/* unit: ns */
+	.rx_hs_g1_sync_len_cap		= SYNC_LEN_COARSE(0xf),
+	.rx_hs_g2_sync_len_cap		= SYNC_LEN_COARSE(0xf),
+	.rx_hs_g3_sync_len_cap		= SYNC_LEN_COARSE(0xf),
+	.rx_hs_g1_prep_sync_len_cap	= PREP_LEN(0xf),
+	.rx_hs_g2_prep_sync_len_cap	= PREP_LEN(0xf),
+	.rx_hs_g3_prep_sync_len_cap	= PREP_LEN(0xf),
+	.pa_dbg_opt_suite1_val		= 0x2E820183,
+	.pa_dbg_opt_suite1_off		= PA_DBG_OPTION_SUITE,
+};
+
+static int exynos2400_ufs_pre_link(struct exynos_ufs *ufs)
+{
+	struct ufs_hba *hba = ufs->hba;
+	u32 period = get_mclk_period_unipro_18(ufs);
+
+	unipro_writel(ufs, period, COMP_CLK_PERIOD);
+	unipro_writel(ufs, period, 0x7c04);
+
+	unipro_writel(ufs, 0x0, 0x3178);
+	unipro_writel(ufs, 0x0, 0x5000);
+	unipro_writel(ufs, 0x1, 0x5004);
+	unipro_writel(ufs, 0x1, 0x6084);
+	unipro_writel(ufs, 0x1, 0x6080);
+	ufshcd_dme_set(hba, UIC_ARG_MIB(PA_LOCAL_TX_LCC_ENABLE), 0x0);
+
+	return 0;
+}
+
+static void exynos2400_ufs_adapt_length(struct exynos_ufs *ufs, u32 reg)
+{
+	u32 val = unipro_readl(ufs, reg);
+
+	if (val & 0x80) {
+		if ((val & 0x7f) < 2)
+			unipro_writel(ufs, 0x82, reg);
+	} else if ((val + 1) % 4 != 0) {
+		val = ALIGN(val + 1, 4) - 1;
+		unipro_writel(ufs, val, reg);
+	}
+}
+
+static int exynos2400_ufs_post_link(struct exynos_ufs *ufs)
+{
+	struct arm_smccc_res res;
+
+	hci_writel(ufs, PRDT_PREFETCH_EN | ilog2(DATA_UNIT_SIZE),
+		   HCI_TXPRDT_ENTRY_SIZE);
+	hci_writel(ufs, 0x0, HCI_UTRL_NEXUS_TYPE);
+	hci_writel(ufs, WLU_EN | WLU_BURST_LEN(3), HCI_AXIDMA_RWDATA_BURST_LEN);
+	hci_writel(ufs, hci_readl(ufs, 0x8c) | BIT(8), 0x8c);
+	hci_writel(ufs, hci_readl(ufs, 0x710) | (2 << 12) | (2 << 8), 0x710);
+	arm_smccc_smc(0x820018f0, 0, SMU_EMBEDDED, 0, 0, 0, 0, 0, &res);
+
+	exynos2400_ufs_adapt_length(ufs, 0x3348);
+	exynos2400_ufs_adapt_length(ufs, 0x334c);
+
+	return exynosautov920_ufs_post_link(ufs);
+}
+
+static const struct exynos_ufs_drv_data exynos2400_ufs_drvs = {
+	.uic_attr		= &exynos2400_uic_attr,
+	.quirks			= UFSHCI_QUIRK_SKIP_RESET_INTR_AGGR |
+				  UFSHCI_QUIRK_SKIP_MANUAL_WB_FLUSH_CTRL |
+				  UFSHCD_QUIRK_SKIP_DEF_UNIPRO_TIMEOUT_SETTING,
+	.opts			= EXYNOS_UFS_OPT_BROKEN_AUTO_CLK_CTRL |
+				  EXYNOS_UFS_OPT_SKIP_CONFIG_PHY_ATTR |
+				  EXYNOS_UFS_OPT_BROKEN_RX_SEL_IDX |
+				  EXYNOS_UFS_OPT_UFSPR_SECURE |
+				  EXYNOS_UFS_OPT_TIMER_TICK_SELECT,
+	.iocc_mask		= UFS_EXYNOS2400_SHARABLE,
+	.drv_init		= exynosauto_ufs_drv_init,
+	.pre_link		= exynos2400_ufs_pre_link,
+	.post_link		= exynos2400_ufs_post_link,
+	.pre_pwr_change		= exynosautov920_ufs_pre_pwr_change,
+};
+
 static const struct of_device_id exynos_ufs_of_match[] = {
 	{ .compatible = "google,gs101-ufs",
 	  .data	      = &gs101_ufs_drvs },
+	{ .compatible = "samsung,exynos2400-ufs",
+	  .data	      = &exynos2400_ufs_drvs },
 	{ .compatible = "samsung,exynos7-ufs",
 	  .data	      = &exynos_ufs_drvs },
 	{ .compatible = "samsung,exynosautov9-ufs",
