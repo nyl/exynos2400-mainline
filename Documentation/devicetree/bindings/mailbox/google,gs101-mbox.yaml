@@ -20,9 +20,14 @@ description:
 
 properties:
   compatible:
-    enum:
-      - google,gs101-mbox
-      - samsung,exynos850-mbox
+    oneOf:
+      - enum:
+          - google,gs101-mbox
+          - samsung,exynos850-mbox
+          - samsung,exynos2400-esca-mbox
+      - items:
+          - const: samsung,exynos2400-mbox
+          - const: samsung,exynos850-mbox
 
   reg:
     maxItems: 1
