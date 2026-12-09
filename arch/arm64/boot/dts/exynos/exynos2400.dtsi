@@ -193,14 +193,28 @@
 	};
 
 	/*
-	 * Placeholder for a CMU_PERIC1 clock sboot leaves running, until a
+	 * Placeholders for the CMU_HSI0 clocks sboot leaves running, until a
 	 * Exynos2400 clock controller driver exists.
 	 */
+	usb_ref_clk: clock-usb-ref {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <19200000>;
+		clock-output-names = "usb-ref";
+	};
+
 	hsi2c_clk: clock-hsi2c {
 		compatible = "fixed-clock";
 		#clock-cells = <0>;
 		clock-frequency = <200000000>;
 		clock-output-names = "hsi2c";
+	};
+
+	usb_bus_clk: clock-usb-bus {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <200000000>;
+		clock-output-names = "usb-bus";
 	};
 
 	soc: soc@0 {
@@ -290,14 +304,67 @@
 			status = "disabled";
 		};
 
-		/* Standalone DWC3 node relying on bootloader-initialized PHY/clocks. */
-		usbdrd_dwc3: usb@17900000 {
-			compatible = "snps,dwc3";
-			reg = <0x0 0x17900000 0x0 0x10000>;
-			interrupts = <GIC_SPI 403 IRQ_TYPE_LEVEL_HIGH>;
-			snps,dis_u2_susphy_quirk;
-			snps,dis_enblslpm_quirk;
+		usb32drd: phy@178a0000 {
+			compatible = "samsung,exynos2400-usb32drd-phy";
+			reg = <0x0 0x178a0000 0x0 0x10000>;
+
+			clocks = <&usb_bus_clk>;
+			clock-names = "phy";
+
+			#phy-cells = <1>;
+			phys = <&usb_hsphy>;
+			phy-names = "hs";
+
+			samsung,pmu-syscon = <&pmu_system_controller>;
+
 			status = "disabled";
+		};
+
+		usb_hsphy: phy@178b0000 {
+			compatible = "samsung,exynos2400-eusb2-phy",
+				     "samsung,exynos2200-eusb2-phy";
+			reg = <0x0 0x178b0000 0x0 0x10000>;
+
+			clocks = <&usb_ref_clk>, <&usb_bus_clk>, <&usb_bus_clk>;
+			clock-names = "ref", "bus", "ctrl";
+
+			#phy-cells = <0>;
+
+			status = "disabled";
+		};
+
+		usb: usb@17900000 {
+			compatible = "samsung,exynos2400-dwusb3",
+				     "samsung,exynos2200-dwusb3";
+			ranges = <0x0 0x0 0x17900000 0x10000>;
+
+			clocks = <&usb_bus_clk>;
+			clock-names = "link_aclk";
+
+			#address-cells = <1>;
+			#size-cells = <1>;
+
+			status = "disabled";
+
+			usbdrd_dwc3: usb@0 {
+				compatible = "snps,dwc3";
+				reg = <0x0 0x10000>;
+
+				clocks = <&usb_ref_clk>;
+				clock-names = "ref";
+
+				interrupts = <GIC_SPI 403 IRQ_TYPE_LEVEL_HIGH>;
+
+				phys = <&usb32drd 0>;
+				phy-names = "usb2-phy";
+
+				snps,dis_u2_susphy_quirk;
+				snps,dis_enblslpm_quirk;
+				snps,gfladj-refclk-lpm-sel-quirk;
+				snps,has-lpm-erratum;
+				snps,lpm-nyet-threshold = /bits/ 8 <0>;
+				snps,quirk-frame-length-adjustment = <0x20>;
+			};
 		};
 
 		syscon_peric1_2: syscon@11022000 {

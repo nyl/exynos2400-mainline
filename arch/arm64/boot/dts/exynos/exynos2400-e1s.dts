@@ -15,6 +15,39 @@
 	compatible = "samsung,e1s", "samsung,exynos2400";
 	chassis-type = "handset";
 
+	/* USB PHY supplies, already enabled by sboot; placeholders until the PMIC is described. */
+	vreg_usb_vdd: regulator-usb-vdd {
+		compatible = "regulator-fixed";
+		regulator-name = "vdd_usb_0v88";
+		regulator-min-microvolt = <880000>;
+		regulator-max-microvolt = <880000>;
+		regulator-always-on;
+	};
+
+	vreg_usb_vdda12: regulator-usb-vdda12 {
+		compatible = "regulator-fixed";
+		regulator-name = "vdda_usb_1v2";
+		regulator-min-microvolt = <1200000>;
+		regulator-max-microvolt = <1200000>;
+		regulator-always-on;
+	};
+
+	vreg_usb_1v8: regulator-usb-1v8 {
+		compatible = "regulator-fixed";
+		regulator-name = "vdd18_usb";
+		regulator-min-microvolt = <1800000>;
+		regulator-max-microvolt = <1800000>;
+		regulator-always-on;
+	};
+
+	vreg_usb_3v3: regulator-usb-3v3 {
+		compatible = "regulator-fixed";
+		regulator-name = "vdd33_usb";
+		regulator-min-microvolt = <3300000>;
+		regulator-max-microvolt = <3300000>;
+		regulator-always-on;
+	};
+
 	chosen {
 		framebuffer: framebuffer {
 			compatible = "simple-framebuffer";
@@ -173,10 +206,13 @@
 	};
 };
 
+&usb {
+	status = "okay";
+};
+
 &usbdrd_dwc3 {
 	dr_mode = "peripheral";
 	maximum-speed = "high-speed";
-	status = "okay";
 };
 
 &pinctrl_peric1 {
@@ -188,5 +224,24 @@
 };
 
 &hsi2c_34 {
+	status = "okay";
+
+	eusb2_repeater: redriver@4f {
+		compatible = "nxp,ptn3222";
+		reg = <0x4f>;
+		#phy-cells = <0>;
+		vdd1v8-supply = <&vreg_usb_1v8>;
+		vdd3v3-supply = <&vreg_usb_3v3>;
+	};
+};
+
+&usb32drd {
+	status = "okay";
+};
+
+&usb_hsphy {
+	phys = <&eusb2_repeater>;
+	vdd-supply = <&vreg_usb_vdd>;
+	vdda12-supply = <&vreg_usb_vdda12>;
 	status = "okay";
 };
