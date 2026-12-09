@@ -178,3 +178,15 @@
 	maximum-speed = "high-speed";
 	status = "okay";
 };
+
+&pinctrl_peric1 {
+	status = "okay";
+};
+
+&usi_hsi2c_34 {
+	status = "okay";
+};
+
+&hsi2c_34 {
+	status = "okay";
+};

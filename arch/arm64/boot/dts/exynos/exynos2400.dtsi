@@ -7,6 +7,7 @@
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/soc/samsung,exynos-usi.h>
 
 / {
 	compatible = "samsung,exynos2400";
@@ -191,6 +192,17 @@
 		clock-frequency = <25600000>;
 	};
 
+	/*
+	 * Placeholder for a CMU_PERIC1 clock sboot leaves running, until a
+	 * Exynos2400 clock controller driver exists.
+	 */
+	hsi2c_clk: clock-hsi2c {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <200000000>;
+		clock-output-names = "hsi2c";
+	};
+
 	soc: soc@0 {
 		compatible = "simple-bus";
 		#address-cells = <2>;
@@ -286,6 +298,38 @@
 			snps,dis_u2_susphy_quirk;
 			snps,dis_enblslpm_quirk;
 			status = "disabled";
+		};
+
+		syscon_peric1_2: syscon@11022000 {
+			compatible = "samsung,exynos2400-peric1-sysreg", "syscon";
+			reg = <0x0 0x11022000 0x0 0x100>;
+		};
+
+		usi_hsi2c_34: usi@110b00c0 {
+			compatible = "samsung,exynos2400-usi", "samsung,exynos850-usi";
+			reg = <0x0 0x110b00c0 0x0 0x20>;
+			samsung,sysreg = <&syscon_peric1_2 0x4c>;
+			samsung,mode = <USI_MODE_I2C>;
+			#address-cells = <2>;
+			#size-cells = <2>;
+			ranges;
+			clocks = <&hsi2c_clk>, <&hsi2c_clk>;
+			clock-names = "pclk", "ipclk";
+			status = "disabled";
+
+			hsi2c_34: i2c@110b0000 {
+				compatible = "samsung,exynos2400-hsi2c",
+					     "samsung,exynosautov9-hsi2c";
+				reg = <0x0 0x110b0000 0x0 0xc0>;
+				interrupts = <GIC_SPI 575 IRQ_TYPE_LEVEL_HIGH>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+				clocks = <&hsi2c_clk>, <&hsi2c_clk>;
+				clock-names = "hsi2c", "hsi2c_pclk";
+				pinctrl-0 = <&hsi2c34_bus>;
+				pinctrl-names = "default";
+				status = "disabled";
+			};
 		};
 
 		pinctrl_hsi1: pinctrl@18030000 {

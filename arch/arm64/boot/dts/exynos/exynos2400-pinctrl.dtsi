@@ -491,6 +491,13 @@
 		interrupt-controller;
 		#interrupt-cells = <2>;
 	};
+
+	hsi2c34_bus: hsi2c34-bus-pins {
+		samsung,pins = "gpc10-0", "gpc10-1";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_2>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pin-drv = <EXYNOS7_PIN_DRV_LV1>;
+	};
 };
 
 &pinctrl_peric2 {
