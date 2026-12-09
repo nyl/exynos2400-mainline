@@ -22,7 +22,10 @@ description: |
 
 properties:
   compatible:
-    const: google,gs101-acpm-ipc
+    enum:
+      - google,gs101-acpm-ipc
+      - samsung,exynos2400-acpm-ipc
+      - samsung,exynos2400-esca-ipc
 
   "#clock-cells":
     const: 1
@@ -32,6 +35,10 @@ properties:
       within the range. The firmware also manages the voltage scaling
       appropriately with the clock scaling. The argument is the ID of the
       clock contained by the firmware messages.
+
+  assigned-clocks: true
+
+  assigned-clock-rates: true
 
   mboxes:
     maxItems: 1
@@ -73,9 +80,20 @@ properties:
 
 required:
   - compatible
-  - "#clock-cells"
   - mboxes
   - shmem
+
+allOf:
+  - if:
+      properties:
+        compatible:
+          contains:
+            enum:
+              - google,gs101-acpm-ipc
+              - samsung,exynos2400-acpm-ipc
+    then:
+      required:
+        - "#clock-cells"
 
 additionalProperties: false
 
