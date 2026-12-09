@@ -719,6 +719,24 @@
 		#clock-cells = <1>;
 		mboxes = <&ap2apm_mailbox>;
 		shmem = <&apm_sram>;
+
+		pmic-1 {
+			compatible = "samsung,s2mps27-pmic";
+
+			regulators {
+				s2mps27_ldo9: ldo9 {
+					regulator-name = "vdd_ldo9";
+					regulator-min-microvolt = <3000000>;
+					regulator-max-microvolt = <3000000>;
+				};
+
+				s2mps27_ldo18: ldo18 {
+					regulator-name = "vdd_ldo18";
+					regulator-min-microvolt = <1800000>;
+					regulator-max-microvolt = <1800000>;
+				};
+			};
+		};
 	};
 
 	tmu: thermal-sensor {
