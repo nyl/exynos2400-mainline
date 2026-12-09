@@ -38,6 +38,7 @@
 #include <asm/fixmap.h>
 #include <asm/cpu.h>
 #include <asm/cputype.h>
+#include <asm/dbgfb.h>
 #include <asm/daifflags.h>
 #include <asm/elf.h>
 #include <asm/cpufeature.h>
@@ -289,6 +290,7 @@ void __init __no_sanitize_address setup_arch(char **cmdline_p)
 	early_fixmap_init();
 	early_ioremap_init();
 
+	dbgfb_init();
 	setup_machine_fdt(__fdt_pointer);
 
 	/*

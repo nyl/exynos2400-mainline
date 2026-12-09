@@ -8,6 +8,18 @@ config PID_IN_CONTEXTIDR
 	  instructions during context switch. Say Y here only if you are
 	  planning to use hardware trace tools with this kernel.
 
+config ARM64_DEBUG_BOOT_FB
+	bool "Exynos2400 bring-up: kernel log on the bootloader framebuffer"
+	select FONT_SUPPORT
+	select FONT_8x16
+	help
+	  Registers a minimal text boot console on the bootloader framebuffer at
+	  0xfa200000 (1080x2340 XRGB8888) and makes DECON send it to the
+	  command-mode panel, so printk output is visible on the panel from
+	  early boot on. A kernel thread keeps frames flowing and reloads the
+	  sboot watchdogs. Debug aid for Galaxy S24 bring-up only; leave
+	  disabled everywhere else.
+
 config DEBUG_EFI
 	depends on EFI && DEBUG_INFO
 	bool "UEFI debugging"
