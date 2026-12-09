@@ -10,8 +10,12 @@
 
 / {
 	compatible = "samsung,exynos2400";
+	/*
+	 * 2 address cells and 1 size cell, as in the stock tree: sboot adds /memory and
+	 * reserved-memory nodes in this layout.
+	 */
 	#address-cells = <2>;
-	#size-cells = <2>;
+	#size-cells = <1>;
 
 	interrupt-parent = <&gic>;
 
@@ -187,11 +191,11 @@
 		clock-frequency = <25600000>;
 	};
 
-	soc: soc {
+	soc: soc@0 {
 		compatible = "simple-bus";
 		#address-cells = <2>;
 		#size-cells = <2>;
-		ranges;
+		ranges = <0x0 0x0 0x0 0x0 0x1 0x0>;
 
 		gic: interrupt-controller@10200000 {
 			compatible = "arm,gic-v3";
