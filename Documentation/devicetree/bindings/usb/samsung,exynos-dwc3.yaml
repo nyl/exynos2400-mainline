@@ -27,6 +27,9 @@ properties:
       - items:
           - const: samsung,exynos990-dwusb3
           - const: samsung,exynos850-dwusb3
+      - items:
+          - const: samsung,exynos2400-dwusb3
+          - const: samsung,exynos2200-dwusb3
 
   '#address-cells':
     const: 1
