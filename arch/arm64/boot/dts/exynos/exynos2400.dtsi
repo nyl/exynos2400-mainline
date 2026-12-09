@@ -809,6 +809,11 @@
 		pinctrl_alive: pinctrl@12850000 {
 			compatible = "samsung,exynos2400-pinctrl";
 			reg = <0x0 0x12850000 0x0 0x1000>;
+
+			wakeup-interrupt-controller {
+				compatible = "samsung,exynos850-wakeup-eint",
+					     "samsung,exynos7-wakeup-eint";
+			};
 		};
 
 		pmu_system_controller: system-controller@12860000 {
@@ -832,6 +837,11 @@
 			compatible = "samsung,exynos2400-pinctrl";
 			reg = <0x0 0x14030000 0x0 0x1000>;
 			status = "disabled";
+
+			wakeup-interrupt-controller {
+				compatible = "samsung,exynos850-wakeup-eint",
+					     "samsung,exynos7-wakeup-eint";
+			};
 		};
 
 		pinctrl_ufs: pinctrl@17040000 {
