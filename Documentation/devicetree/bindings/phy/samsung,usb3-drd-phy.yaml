@@ -27,6 +27,7 @@ properties:
     enum:
       - google,gs101-usb31drd-phy
       - samsung,exynos2200-usb32drd-phy
+      - samsung,exynos2400-usb32drd-phy
       - samsung,exynos5250-usbdrd-phy
       - samsung,exynos5420-usbdrd-phy
       - samsung,exynos5433-usbdrd-phy
@@ -185,6 +186,7 @@ allOf:
           contains:
             enum:
               - samsung,exynos2200-usb32drd-phy
+              - samsung,exynos2400-usb32drd-phy
     then:
       properties:
         clocks:
