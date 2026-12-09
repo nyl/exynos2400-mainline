@@ -56,7 +56,9 @@ properties:
 
     properties:
       compatible:
-        const: samsung,s2mpg10-pmic
+        enum:
+          - samsung,s2mpg10-pmic
+          - samsung,s2mps27-pmic
 
   pmic-2:
     description: Child node describing the sub PMIC.

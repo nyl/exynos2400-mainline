@@ -1,0 +1,67 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/regulator/samsung,s2mps27-pmic.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Samsung S2MPS27 Power Management IC
+
+maintainers:
+  - Nitescu Ion Laurentiu <me@nyl.ro>
+
+description:
+  The Samsung S2MPS27 is the main Power Management IC of the Exynos2400. It is
+  reached through the ACPM firmware, so the node is a child of the ACPM IPC
+  node.
+
+properties:
+  compatible:
+    const: samsung,s2mps27-pmic
+
+  regulators:
+    type: object
+    description: List of child nodes that specify the regulators.
+    additionalProperties: false
+
+    patternProperties:
+      "^ldo([1-9]|1[0-8])$":
+        type: object
+        $ref: regulator.yaml#
+        unevaluatedProperties: false
+        description:
+          Node of one of the LDO regulators. The LDOs 1 to 7 and 12 to 18 have
+          a range of 1.5 V to 2.2875 V in steps of 12.5 mV, the LDO 6 one of
+          0.7 V to 2.275 V in steps of 25 mV and the LDOs 8 to 11 one of 1.8 V
+          to 3.375 V in steps of 25 mV.
+
+required:
+  - compatible
+  - regulators
+
+additionalProperties: true
+
+examples:
+  - |
+    power-management {
+        compatible = "samsung,exynos2400-acpm-ipc";
+        mboxes = <&ap2apm_mailbox>;
+        shmem = <&apm_sram>;
+
+        pmic-1 {
+            compatible = "samsung,s2mps27-pmic";
+
+            regulators {
+                ldo9 {
+                    regulator-name = "vdd_ldo9";
+                    regulator-min-microvolt = <3000000>;
+                    regulator-max-microvolt = <3000000>;
+                };
+
+                ldo18 {
+                    regulator-name = "vdd_ldo18";
+                    regulator-min-microvolt = <1800000>;
+                    regulator-max-microvolt = <1800000>;
+                };
+            };
+        };
+    };
