@@ -85,6 +85,8 @@ struct acpm_tmu_priv {
 };
 
 struct acpm_tmu_driver_data {
+	/* No interrupt, clock and register access: the sensors are polled. */
+	bool polled;
 	const struct reg_field *reg_fields;
 	const struct acpm_tmu_sensor_group *sensor_groups;
 	unsigned int num_sensor_groups;
@@ -129,6 +131,24 @@ static const struct regmap_config gs101_regmap_config = {
 	.use_relaxed_mmio = true,
 	.disable_locking = true,
 	.max_register = GS101_REG_INTPEND(15),
+};
+
+static const struct acpm_tmu_sensor_group exynos2400_sensor_groups[] = {
+	ACPM_TMU_SENSOR_GROUP(0, 0),
+	ACPM_TMU_SENSOR_GROUP(0, 1),
+	ACPM_TMU_SENSOR_GROUP(0, 2),
+	ACPM_TMU_SENSOR_GROUP(0, 3),
+	ACPM_TMU_SENSOR_GROUP(0, 4),
+	ACPM_TMU_SENSOR_GROUP(0, 5),
+	ACPM_TMU_SENSOR_GROUP(0, 6),
+	ACPM_TMU_SENSOR_GROUP(0, 7),
+};
+
+static const struct acpm_tmu_driver_data acpm_tmu_exynos2400 = {
+	.polled = true,
+	.sensor_groups = exynos2400_sensor_groups,
+	.num_sensor_groups = ARRAY_SIZE(exynos2400_sensor_groups),
+	.mbox_chan_id = 2,
 };
 
 static const struct acpm_tmu_driver_data acpm_tmu_gs101 = {
@@ -331,6 +351,11 @@ static const struct thermal_zone_device_ops acpm_tmu_sensor_ops = {
 	.set_trips = acpm_tmu_set_trips,
 };
 
+static const struct thermal_zone_device_ops acpm_tmu_polled_sensor_ops = {
+	.change_mode = acpm_tmu_change_mode,
+	.get_temp = acpm_tmu_get_temp,
+};
+
 static bool acpm_tmu_clear_pending_irq(struct acpm_tmu_sensor *sensor)
 {
 	struct acpm_tmu_priv *priv = sensor->priv;
@@ -399,20 +424,26 @@ static irqreturn_t acpm_tmu_thread_fn(int irq, void *id)
 }
 
 static const struct of_device_id acpm_tmu_match[] = {
-	{ .compatible = "google,gs101-tmu-top" },
+	{ .compatible = "google,gs101-tmu-top", .data = &acpm_tmu_gs101 },
+	{ .compatible = "samsung,exynos2400-tmu", .data = &acpm_tmu_exynos2400 },
 	{ /* sentinel */ },
 };
 MODULE_DEVICE_TABLE(of, acpm_tmu_match);
 
 static int acpm_tmu_probe(struct platform_device *pdev)
 {
-	const struct acpm_tmu_driver_data *data = &acpm_tmu_gs101;
+	const struct acpm_tmu_driver_data *data;
 	struct acpm_handle *acpm_handle;
 	struct device *dev = &pdev->dev;
 	struct acpm_tmu_priv *priv;
+	const struct thermal_zone_device_ops *ops = &acpm_tmu_sensor_ops;
 	struct regmap *regmap;
 	void __iomem *base;
 	int i, ret;
+
+	data = device_get_match_data(&pdev->dev);
+	if (!data)
+		return -ENODEV;
 
 	acpm_handle = devm_acpm_get_by_phandle(dev);
 	if (IS_ERR(acpm_handle))
@@ -430,28 +461,32 @@ static int acpm_tmu_probe(struct platform_device *pdev)
 
 	platform_set_drvdata(pdev, priv);
 
-	base = devm_platform_ioremap_resource(pdev, 0);
-	if (IS_ERR(base))
-		return dev_err_probe(dev, PTR_ERR(base), "Failed to ioremap resource\n");
+	if (data->polled) {
+		ops = &acpm_tmu_polled_sensor_ops;
+	} else {
+		base = devm_platform_ioremap_resource(pdev, 0);
+		if (IS_ERR(base))
+			return dev_err_probe(dev, PTR_ERR(base), "Failed to ioremap resource\n");
 
-	regmap = devm_regmap_init_mmio(dev, base, &gs101_regmap_config);
-	if (IS_ERR(regmap))
-		return dev_err_probe(dev, PTR_ERR(regmap), "Failed to init regmap\n");
+		regmap = devm_regmap_init_mmio(dev, base, &gs101_regmap_config);
+		if (IS_ERR(regmap))
+			return dev_err_probe(dev, PTR_ERR(regmap), "Failed to init regmap\n");
 
-	ret = devm_regmap_field_bulk_alloc(dev, regmap, priv->regmap_fields,
-					   data->reg_fields, REG_INTPEND_COUNT);
-	if (ret)
-		return dev_err_probe(dev, ret,
-				     "Failed to allocate regmap fields\n");
+		ret = devm_regmap_field_bulk_alloc(dev, regmap, priv->regmap_fields,
+						   data->reg_fields, REG_INTPEND_COUNT);
+		if (ret)
+			return dev_err_probe(dev, ret,
+					     "Failed to allocate regmap fields\n");
 
-	priv->clk = devm_clk_get(dev, NULL);
-	if (IS_ERR(priv->clk))
-		return dev_err_probe(dev, PTR_ERR(priv->clk),
-				     "Failed to get the clock\n");
+		priv->clk = devm_clk_get(dev, NULL);
+		if (IS_ERR(priv->clk))
+			return dev_err_probe(dev, PTR_ERR(priv->clk),
+					     "Failed to get the clock\n");
 
-	priv->irq = platform_get_irq(pdev, 0);
-	if (priv->irq < 0)
-		return priv->irq;
+		priv->irq = platform_get_irq(pdev, 0);
+		if (priv->irq < 0)
+			return priv->irq;
+	}
 
 	pm_runtime_set_autosuspend_delay(dev, 100);
 	pm_runtime_use_autosuspend(dev);
@@ -478,8 +513,7 @@ static int acpm_tmu_probe(struct platform_device *pdev)
 		sensor->group = &data->sensor_groups[i];
 		sensor->priv = priv;
 
-		tzd = devm_thermal_of_zone_register(dev, i, sensor,
-						    &acpm_tmu_sensor_ops);
+		tzd = devm_thermal_of_zone_register(dev, i, sensor, ops);
 		if (IS_ERR(tzd)) {
 			ret = PTR_ERR(tzd);
 			if (ret == -ENODEV) {
@@ -495,9 +529,12 @@ static int acpm_tmu_probe(struct platform_device *pdev)
 		devm_thermal_add_hwmon_sysfs(dev, sensor->tzd);
 	}
 
-	ret = devm_request_threaded_irq(dev, priv->irq, NULL,
-					acpm_tmu_thread_fn, IRQF_ONESHOT,
-					dev_name(dev), priv);
+	if (data->polled)
+		ret = 0;
+	else
+		ret = devm_request_threaded_irq(dev, priv->irq, NULL,
+						acpm_tmu_thread_fn, IRQF_ONESHOT,
+						dev_name(dev), priv);
 
 out_pm_put:
 	pm_runtime_put_autosuspend(dev);
@@ -511,7 +548,8 @@ static int acpm_tmu_suspend(struct device *dev)
 	const struct acpm_tmu_ops *ops = &handle->ops->tmu;
 	int ret, restore_ret;
 
-	disable_irq(priv->irq);
+	if (priv->irq)
+		disable_irq(priv->irq);
 
 	ret = acpm_tmu_control(priv, false);
 	if (ret)
@@ -540,7 +578,8 @@ err_restore_sensors:
 		dev_err(dev, "Failed to re-enable TMU after suspend failure: %d\n",
 			restore_ret);
 
-	enable_irq(priv->irq);
+	if (priv->irq)
+		enable_irq(priv->irq);
 
 	return ret;
 }
@@ -564,7 +603,8 @@ static int acpm_tmu_resume(struct device *dev)
 	ret = acpm_tmu_control(priv, true);
 
 out_enable_irq:
-	enable_irq(priv->irq);
+	if (priv->irq)
+		enable_irq(priv->irq);
 
 	return ret;
 }
