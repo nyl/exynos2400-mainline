@@ -225,12 +225,14 @@ struct acpm_info {
  * @initdata_base:	offset in SRAM where the channels configuration resides.
  * @acpm_clk_dev_name:	base name for the ACPM clocks device that we're registering,
  *			NULL if the firmware doesn't provide clocks.
+ * @ops:		protocol operations exposed to the clients.
  * @chan_shmem_size:	size of one channel descriptor in SRAM.
  * @get_chan_params:	parses one channel descriptor.
  */
 struct acpm_match_data {
 	loff_t initdata_base;
 	const char *acpm_clk_dev_name;
+	const struct acpm_ops *ops;
 	size_t chan_shmem_size;
 	void (*get_chan_params)(struct acpm_chan *achan,
 				void __iomem *chan_shmem);
@@ -757,31 +759,35 @@ static void acpm_clk_pdev_unregister(void *data)
 	platform_device_unregister(data);
 }
 
-static const struct acpm_ops exynos_acpm_driver_ops = {
-	.dvfs = {
-		.set_rate = acpm_dvfs_set_rate,
-		.get_rate = acpm_dvfs_get_rate,
-	},
+#define ACPM_OPS(_spmi) { \
+	.dvfs = { \
+		.set_rate = acpm_dvfs_set_rate, \
+		.get_rate = acpm_dvfs_get_rate, \
+	}, \
+	\
+	.pmic = { \
+		.spmi = _spmi, \
+		.read_reg = acpm_pmic_read_reg, \
+		.bulk_read = acpm_pmic_bulk_read, \
+		.write_reg = acpm_pmic_write_reg, \
+		.bulk_write = acpm_pmic_bulk_write, \
+		.update_reg = acpm_pmic_update_reg, \
+	}, \
+	\
+	.tmu = { \
+		.init = acpm_tmu_init, \
+		.read_temp = acpm_tmu_read_temp, \
+		.set_threshold = acpm_tmu_set_threshold, \
+		.set_interrupt_enable = acpm_tmu_set_interrupt_enable, \
+		.tz_control = acpm_tmu_tz_control, \
+		.clear_tz_irq = acpm_tmu_clear_tz_irq, \
+		.suspend = acpm_tmu_suspend, \
+		.resume = acpm_tmu_resume, \
+	}, \
+}
 
-	.pmic = {
-		.read_reg = acpm_pmic_read_reg,
-		.bulk_read = acpm_pmic_bulk_read,
-		.write_reg = acpm_pmic_write_reg,
-		.bulk_write = acpm_pmic_bulk_write,
-		.update_reg = acpm_pmic_update_reg,
-	},
-
-	.tmu = {
-		.init = acpm_tmu_init,
-		.read_temp = acpm_tmu_read_temp,
-		.set_threshold = acpm_tmu_set_threshold,
-		.set_interrupt_enable = acpm_tmu_set_interrupt_enable,
-		.tz_control = acpm_tmu_tz_control,
-		.clear_tz_irq = acpm_tmu_clear_tz_irq,
-		.suspend = acpm_tmu_suspend,
-		.resume = acpm_tmu_resume,
-	},
-};
+static const struct acpm_ops exynos_acpm_driver_ops = ACPM_OPS(false);
+static const struct acpm_ops exynos_acpm_spmi_driver_ops = ACPM_OPS(true);
 
 static int acpm_probe(struct platform_device *pdev)
 {
@@ -823,7 +829,7 @@ static int acpm_probe(struct platform_device *pdev)
 	if (ret)
 		return ret;
 
-	acpm->handle.ops = &exynos_acpm_driver_ops;
+	acpm->handle.ops = match_data->ops;
 
 	platform_set_drvdata(pdev, acpm);
 
@@ -967,6 +973,7 @@ EXPORT_SYMBOL_GPL(devm_acpm_get_by_phandle);
 static const struct acpm_match_data acpm_gs101 = {
 	.initdata_base = ACPM_GS101_INITDATA_BASE,
 	.acpm_clk_dev_name = "gs101-acpm-clk",
+	.ops = &exynos_acpm_driver_ops,
 	.chan_shmem_size = sizeof(struct acpm_chan_shmem),
 	.get_chan_params = acpm_chan_shmem_get_params_gs101,
 };
@@ -974,12 +981,14 @@ static const struct acpm_match_data acpm_gs101 = {
 static const struct acpm_match_data acpm_exynos2400_acpm = {
 	.initdata_base = ACPM_EXYNOS2400_ACPM_INITDATA_BASE,
 	.acpm_clk_dev_name = "exynos2400-acpm-clk",
+	.ops = &exynos_acpm_spmi_driver_ops,
 	.chan_shmem_size = sizeof(struct acpm_chan_shmem_compact),
 	.get_chan_params = acpm_chan_shmem_get_params_compact,
 };
 
 static const struct acpm_match_data acpm_exynos2400_esca = {
 	.initdata_base = ACPM_EXYNOS2400_ESCA_INITDATA_BASE,
+	.ops = &exynos_acpm_driver_ops,
 	.chan_shmem_size = sizeof(struct acpm_chan_shmem_compact),
 	.get_chan_params = acpm_chan_shmem_get_params_compact,
 };

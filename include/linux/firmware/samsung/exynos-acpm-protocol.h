@@ -22,6 +22,8 @@ struct acpm_dvfs_ops {
 };
 
 struct acpm_pmic_ops {
+	/* The firmware reaches the PMIC over SPMI, with the slave ID in @chan. */
+	bool spmi;
 	int (*read_reg)(struct acpm_handle *handle, unsigned int acpm_chan_id,
 			u8 type, u8 reg, u8 chan, u8 *buf);
 	int (*bulk_read)(struct acpm_handle *handle, unsigned int acpm_chan_id,
