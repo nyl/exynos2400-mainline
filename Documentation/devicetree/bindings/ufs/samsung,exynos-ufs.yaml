@@ -16,6 +16,7 @@ properties:
   compatible:
     enum:
       - google,gs101-ufs
+      - samsung,exynos2400-ufs
       - samsung,exynos7-ufs
       - samsung,exynosautov9-ufs
       - samsung,exynosautov9-ufs-vh
