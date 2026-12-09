@@ -719,14 +719,6 @@
 		#clock-cells = <1>;
 		mboxes = <&ap2apm_mailbox>;
 		shmem = <&apm_sram>;
-
-		/* The firmware doesn't report the boot rates, so request them. */
-		assigned-clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL0>,
-				  <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1L>,
-				  <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1H>,
-				  <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL2>;
-		assigned-clock-rates = <1440000000>, <1440000000>,
-				       <1440000000>, <1440000000>;
 	};
 
 	tmu: thermal-sensor {
