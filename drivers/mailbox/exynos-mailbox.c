@@ -32,6 +32,14 @@
 
 #define EXYNOS850_MBOX_CHAN_COUNT	HWEIGHT32(EXYNOS850_MBOX_INTGR0_MASK)
 
+#define EXYNOS2400_ESCA_MBOX_INTMR0	0x10	/* Interrupt Mask Register 0 */
+#define EXYNOS2400_ESCA_MBOX_INTGR1	0x1c	/* Interrupt Generation Register 1 */
+
+#define EXYNOS2400_ESCA_MBOX_INTMR0_MASK	GENMASK(31, 16)
+#define EXYNOS2400_ESCA_MBOX_INTGR1_MASK	GENMASK(15, 0)
+
+#define EXYNOS2400_ESCA_MBOX_CHAN_COUNT	HWEIGHT32(EXYNOS2400_ESCA_MBOX_INTGR1_MASK)
+
 /**
  * struct exynos_mbox_driver_data - platform-specific mailbox configuration.
  * @intgr:		offset to the IRQ generation register, doorbell
@@ -78,6 +86,18 @@ static const struct exynos_mbox_driver_data exynos_gs101_mbox_data = {
 	.intmr = EXYNOS_MBOX_INTMR0,
 	.intmr_mask = EXYNOS_MBOX_INTMR0_MASK,
 	.num_chans = EXYNOS_MBOX_CHAN_COUNT,
+};
+
+/*
+ * The ESCA mailbox is the same hardware as the other ones, but the AP is the
+ * slave side of it: the doorbell and the mask live in the other register set.
+ */
+static const struct exynos_mbox_driver_data exynos2400_esca_mbox_data = {
+	.intgr = EXYNOS2400_ESCA_MBOX_INTGR1,
+	.intgr_shift = 0,
+	.intmr = EXYNOS2400_ESCA_MBOX_INTMR0,
+	.intmr_mask = EXYNOS2400_ESCA_MBOX_INTMR0_MASK,
+	.num_chans = EXYNOS2400_ESCA_MBOX_CHAN_COUNT,
 };
 
 static int exynos_mbox_send_data(struct mbox_chan *chan, void *data)
@@ -135,6 +155,10 @@ static const struct of_device_id exynos_mbox_match[] = {
 	{
 		.compatible = "samsung,exynos850-mbox",
 		.data = &exynos850_mbox_data
+	},
+	{
+		.compatible = "samsung,exynos2400-esca-mbox",
+		.data = &exynos2400_esca_mbox_data
 	},
 	{},
 };
