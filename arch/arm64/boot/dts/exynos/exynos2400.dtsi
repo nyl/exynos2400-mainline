@@ -217,6 +217,27 @@
 		clock-output-names = "usb-bus";
 	};
 
+	ufs_hci_clk: clock-ufs-hci {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <76800000>;
+		clock-output-names = "ufs-hci";
+	};
+
+	ufs_core_clk: clock-ufs-core {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <332000000>;
+		clock-output-names = "ufs-core";
+	};
+
+	ufs_ref_clk: clock-ufs-ref {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <38400000>;
+		clock-output-names = "ufs-ref";
+	};
+
 	soc: soc@0 {
 		compatible = "simple-bus";
 		#address-cells = <2>;
@@ -397,6 +418,41 @@
 				pinctrl-names = "default";
 				status = "disabled";
 			};
+		};
+
+		sysreg_ufs: syscon@17020000 {
+			compatible = "samsung,exynos2400-ufs-sysreg", "syscon";
+			reg = <0x0 0x17020000 0x0 0x1000>;
+		};
+
+		ufs_phy: phy@17104000 {
+			compatible = "samsung,exynos2400-ufs-phy";
+			reg = <0x0 0x17104000 0x0 0x4000>,
+			      <0x0 0x171d0000 0x0 0x9400>;
+			reg-names = "phy-pma", "phy-pcs";
+			clocks = <&ufs_ref_clk>;
+			clock-names = "ref_clk";
+			samsung,pmu-syscon = <&pmu_system_controller 0x618>;
+			#phy-cells = <0>;
+			status = "disabled";
+		};
+
+		ufs: ufs@17100000 {
+			compatible = "samsung,exynos2400-ufs";
+			reg = <0x0 0x17100000 0x0 0x200>,
+			      <0x0 0x17101100 0x0 0x1000>,
+			      <0x0 0x17180000 0x0 0x8000>,
+			      <0x0 0x171b0000 0x0 0xa014>;
+			reg-names = "hci", "vs_hci", "unipro", "ufsp";
+			interrupts = <GIC_SPI 661 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&ufs_hci_clk>, <&ufs_core_clk>;
+			clock-names = "core_clk", "sclk_unipro_main";
+			phys = <&ufs_phy>;
+			phy-names = "ufs-phy";
+			samsung,sysreg = <&sysreg_ufs 0x700>;
+			freq-table-hz = <0 0>, <0 0>;
+			dma-coherent;
+			status = "disabled";
 		};
 
 		pinctrl_hsi1: pinctrl@18030000 {

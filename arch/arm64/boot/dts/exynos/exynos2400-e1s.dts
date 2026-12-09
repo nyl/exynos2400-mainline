@@ -48,6 +48,22 @@
 		regulator-always-on;
 	};
 
+	vreg_ufs_vcc: regulator-ufs-vcc {
+		compatible = "regulator-fixed";
+		regulator-name = "vcc_ufs";
+		regulator-min-microvolt = <2500000>;
+		regulator-max-microvolt = <2500000>;
+		regulator-always-on;
+	};
+
+	vreg_ufs_vccq: regulator-ufs-vccq {
+		compatible = "regulator-fixed";
+		regulator-name = "vccq_ufs";
+		regulator-min-microvolt = <1200000>;
+		regulator-max-microvolt = <1200000>;
+		regulator-always-on;
+	};
+
 	chosen {
 		framebuffer: framebuffer {
 			compatible = "simple-framebuffer";
@@ -243,5 +259,15 @@
 	phys = <&eusb2_repeater>;
 	vdd-supply = <&vreg_usb_vdd>;
 	vdda12-supply = <&vreg_usb_vdda12>;
+	status = "okay";
+};
+
+&ufs_phy {
+	status = "okay";
+};
+
+&ufs {
+	vcc-supply = <&vreg_ufs_vcc>;
+	vccq-supply = <&vreg_ufs_vccq>;
 	status = "okay";
 };
