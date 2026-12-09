@@ -190,6 +190,9 @@
 /* Only for Exynos2200 */
 #define EXYNOS2200_PHY_CTRL_USB20	0x72C
 
+/* Only for Exynos2400 */
+#define EXYNOS2400_PHY_CTRL_USB20	0x61C
+
 /* Only for Exynos4210 */
 #define S5P_CMU_CLKSTOP_LCD1_LOWPWR	0x1154
 #define S5P_CMU_RESET_LCD1_LOWPWR	0x1174
