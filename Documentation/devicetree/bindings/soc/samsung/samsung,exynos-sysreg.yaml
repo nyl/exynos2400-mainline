@@ -26,6 +26,7 @@ properties:
               - samsung,exynos2200-peric1-sysreg
               - samsung,exynos2200-peric2-sysreg
               - samsung,exynos2200-ufs-sysreg
+              - samsung,exynos2400-peric1-sysreg
               - samsung,exynos3-sysreg
               - samsung,exynos4-sysreg
               - samsung,exynos5-sysreg
