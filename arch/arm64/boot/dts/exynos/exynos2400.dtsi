@@ -7,6 +7,7 @@
 
 #include <dt-bindings/interrupt-controller/arm-gic.h>
 #include <dt-bindings/interrupt-controller/irq.h>
+#include <dt-bindings/clock/samsung,exynos2400-cmu.h>
 #include <dt-bindings/soc/samsung,exynos-usi.h>
 
 / {
@@ -203,11 +204,36 @@
 		clock-output-names = "usb-ref";
 	};
 
-	hsi2c_clk: clock-hsi2c {
+	xtcxo: clock-xtcxo {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <76800000>;
+		clock-output-names = "xtcxo";
+	};
+
+	/*
+	 * CMU_PERIC1 inputs from CMU_TOP. Placeholders until a CMU_TOP driver
+	 * exists.
+	 */
+	cmu_top_peric1_noc: clock-cmu-top-peric1-noc {
 		compatible = "fixed-clock";
 		#clock-cells = <0>;
 		clock-frequency = <200000000>;
-		clock-output-names = "hsi2c";
+		clock-output-names = "dout_cmu_peric1_noc";
+	};
+
+	cmu_top_peric1_ip0: clock-cmu-top-peric1-ip0 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <400000000>;
+		clock-output-names = "dout_cmu_peric1_ip0";
+	};
+
+	cmu_top_peric1_ip1: clock-cmu-top-peric1-ip1 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <400000000>;
+		clock-output-names = "dout_cmu_peric1_ip1";
 	};
 
 	usb_bus_clk: clock-usb-bus {
@@ -388,6 +414,18 @@
 			};
 		};
 
+		cmu_peric1: clock-controller@11000000 {
+			compatible = "samsung,exynos2400-cmu-peric1";
+			reg = <0x0 0x11000000 0x0 0x8000>;
+			#clock-cells = <1>;
+
+			clocks = <&xtcxo>,
+				 <&cmu_top_peric1_noc>,
+				 <&cmu_top_peric1_ip0>,
+				 <&cmu_top_peric1_ip1>;
+			clock-names = "oscclk", "noc", "ip0", "ip1";
+		};
+
 		syscon_peric1_2: syscon@11022000 {
 			compatible = "samsung,exynos2400-peric1-sysreg", "syscon";
 			reg = <0x0 0x11022000 0x0 0x100>;
@@ -401,7 +439,8 @@
 			#address-cells = <2>;
 			#size-cells = <2>;
 			ranges;
-			clocks = <&hsi2c_clk>, <&hsi2c_clk>;
+			clocks = <&cmu_peric1 CLK_MOUT_PERIC1_NOC_USER>,
+				 <&cmu_peric1 CLK_DOUT_PERIC1_I2C>;
 			clock-names = "pclk", "ipclk";
 			status = "disabled";
 
@@ -412,7 +451,8 @@
 				interrupts = <GIC_SPI 575 IRQ_TYPE_LEVEL_HIGH>;
 				#address-cells = <1>;
 				#size-cells = <0>;
-				clocks = <&hsi2c_clk>, <&hsi2c_clk>;
+				clocks = <&cmu_peric1 CLK_DOUT_PERIC1_I2C>,
+					 <&cmu_peric1 CLK_MOUT_PERIC1_NOC_USER>;
 				clock-names = "hsi2c", "hsi2c_pclk";
 				pinctrl-0 = <&hsi2c34_bus>;
 				pinctrl-names = "default";
