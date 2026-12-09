@@ -27,6 +27,7 @@ properties:
           - tesla,fsd-spi
       - items:
           - enum:
+              - samsung,exynos2400-spi
               - samsung,exynos8895-spi
               - samsung,exynosautov920-spi
           - const: samsung,exynos850-spi
