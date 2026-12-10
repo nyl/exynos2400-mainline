@@ -76,12 +76,4 @@ config EXYNOS_REGULATOR_COUPLER
 	bool "Exynos SoC Regulator Coupler" if COMPILE_TEST
 	depends on ARCH_EXYNOS || COMPILE_TEST
 
-config EXYNOS_ABOX_BOOT_HACK
-	bool "HACK: Exynos ABOX DSP firmware boot experiment"
-	depends on ARCH_EXYNOS
-	help
-	  Experimental, not for upstream. Boots the ABOX audio DSP from
-	  /lib/firmware/calliope_{sram,dram}.bin when 1 is written to
-	  /sys/devices/platform/abox-tmp/go, and answers its boot handshake.
-
 endif
