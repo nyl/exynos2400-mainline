@@ -18,7 +18,11 @@ description: |
 
 properties:
   compatible:
-    const: maxim,max77705
+    oneOf:
+      - const: maxim,max77705
+      - items:
+          - const: maxim,max77775
+          - const: maxim,max77705
 
   reg:
     maxItems: 1
