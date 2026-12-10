@@ -1517,6 +1517,15 @@ config REGULATOR_S2MPS27
 	  S2MPS27 PMIC, found on the Exynos2400, which the ACPM firmware
 	  gives access to.
 
+config REGULATOR_S2MPS28
+	tristate "Samsung S2MPS28 and S2MPM07 voltage regulator, over ACPM"
+	depends on EXYNOS_ACPM_PROTOCOL || COMPILE_TEST
+	select REGMAP
+	help
+	  This driver supports the buck regulators of the Samsung S2MPS28
+	  and S2MPM07 sub PMICs, found on the Exynos2400, which the ACPM
+	  firmware gives access to.
+
 config REGULATOR_SC2730
 	tristate "Spreadtrum SC2730 power regulator driver"
 	depends on MFD_SC27XX_PMIC || COMPILE_TEST
