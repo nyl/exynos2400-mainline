@@ -236,6 +236,15 @@
 	status = "okay";
 };
 
+&usi_hsi2c_16 {
+	status = "okay";
+};
+
+&hsi2c_16 {
+	status = "okay";
+
+};
+
 &usi_hsi2c_34 {
 	status = "okay";
 };

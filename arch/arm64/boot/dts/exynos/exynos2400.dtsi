@@ -998,6 +998,35 @@
 			reg = <0x0 0x11022000 0x0 0x100>;
 		};
 
+		usi_hsi2c_16: usi@110700c0 {
+			compatible = "samsung,exynos2400-usi", "samsung,exynos850-usi";
+			reg = <0x0 0x110700c0 0x0 0x20>;
+			samsung,sysreg = <&syscon_peric1_2 0x38>;
+			samsung,mode = <USI_MODE_I2C>;
+			#address-cells = <2>;
+			#size-cells = <2>;
+			ranges;
+			clocks = <&cmu_peric1 CLK_MOUT_PERIC1_NOC_USER>,
+				 <&cmu_peric1 CLK_DOUT_PERIC1_USI08>;
+			clock-names = "pclk", "ipclk";
+			status = "disabled";
+
+			hsi2c_16: i2c@11070000 {
+				compatible = "samsung,exynos2400-hsi2c",
+					     "samsung,exynosautov9-hsi2c";
+				reg = <0x0 0x11070000 0x0 0xc0>;
+				interrupts = <GIC_SPI 579 IRQ_TYPE_LEVEL_HIGH>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+				clocks = <&cmu_peric1 CLK_DOUT_PERIC1_USI08>,
+					 <&cmu_peric1 CLK_MOUT_PERIC1_NOC_USER>;
+				clock-names = "hsi2c", "hsi2c_pclk";
+				pinctrl-0 = <&hsi2c16_bus>;
+				pinctrl-names = "default";
+				status = "disabled";
+			};
+		};
+
 		usi_hsi2c_34: usi@110b00c0 {
 			compatible = "samsung,exynos2400-usi", "samsung,exynos850-usi";
 			reg = <0x0 0x110b00c0 0x0 0x20>;
