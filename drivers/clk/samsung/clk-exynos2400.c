@@ -16,8 +16,85 @@
 #include "clk-exynos-arm64.h"
 
 /* NOTE: Must be equal to the last clock ID increased by one */
+#define CLKS_NR_PERIC0			(CLK_DOUT_PERIC0_USI04 + 1)
 #define CLKS_NR_PERIC1			(CLK_GOUT_PERIC1_BT_UART_IPCLK + 1)
 #define CLKS_NR_HSI1			(CLK_MOUT_HSI1_NOC_PCIE_USER + 1)
+
+/* ---- CMU_PERIC0 --------------------------------------------------------- */
+
+/* Register Offset definitions for CMU_PERIC0 (0x10800000) */
+#define PLL_CON0_MUX_CLKCMU_PERIC0_IP0_USER			0x600
+#define PLL_CON1_MUX_CLKCMU_PERIC0_IP0_USER			0x604
+#define PLL_CON0_MUX_CLKCMU_PERIC0_IP1_USER			0x610
+#define PLL_CON1_MUX_CLKCMU_PERIC0_IP1_USER			0x614
+#define PLL_CON0_MUX_CLKCMU_PERIC0_NOC_USER			0x620
+#define PLL_CON1_MUX_CLKCMU_PERIC0_NOC_USER			0x624
+#define CLK_CON_MUX_MUX_CLK_PERIC0_DBG_UART			0x1000
+#define CLK_CON_MUX_MUX_CLK_PERIC0_I2C				0x1004
+#define CLK_CON_MUX_MUX_CLK_PERIC0_USI04			0x1008
+#define CLK_CON_DIV_DIV_CLK_PERIC0_DBG_UART			0x1800
+#define CLK_CON_DIV_DIV_CLK_PERIC0_I2C				0x1804
+#define CLK_CON_DIV_DIV_CLK_PERIC0_USI04			0x1808
+
+static const unsigned long peric0_clk_regs[] __initconst = {
+	PLL_CON0_MUX_CLKCMU_PERIC0_IP0_USER,
+	PLL_CON1_MUX_CLKCMU_PERIC0_IP0_USER,
+	PLL_CON0_MUX_CLKCMU_PERIC0_IP1_USER,
+	PLL_CON1_MUX_CLKCMU_PERIC0_IP1_USER,
+	PLL_CON0_MUX_CLKCMU_PERIC0_NOC_USER,
+	PLL_CON1_MUX_CLKCMU_PERIC0_NOC_USER,
+	CLK_CON_MUX_MUX_CLK_PERIC0_DBG_UART,
+	CLK_CON_MUX_MUX_CLK_PERIC0_I2C,
+	CLK_CON_MUX_MUX_CLK_PERIC0_USI04,
+	CLK_CON_DIV_DIV_CLK_PERIC0_DBG_UART,
+	CLK_CON_DIV_DIV_CLK_PERIC0_I2C,
+	CLK_CON_DIV_DIV_CLK_PERIC0_USI04,
+};
+
+PNAME(mout_peric0_ip0_user_p)		= { "oscclk", "dout_cmu_peric0_ip0" };
+PNAME(mout_peric0_ip1_user_p)		= { "oscclk", "dout_cmu_peric0_ip1" };
+PNAME(mout_peric0_noc_user_p)		= { "oscclk", "dout_cmu_peric0_noc" };
+PNAME(mout_peric0_dbg_uart_p)		= { "oscclk", "mout_peric0_ip0_user",
+					    "mout_peric0_ip1_user", "oscclk" };
+PNAME(mout_peric0_i2c_p)		= { "oscclk", "mout_peric0_ip0_user",
+					    "mout_peric0_ip1_user", "oscclk" };
+PNAME(mout_peric0_usi04_p)		= { "oscclk", "mout_peric0_ip0_user",
+					    "mout_peric0_ip1_user", "oscclk" };
+
+static const struct samsung_mux_clock peric0_mux_clks[] __initconst = {
+	MUX(CLK_MOUT_PERIC0_IP0_USER, "mout_peric0_ip0_user",
+	    mout_peric0_ip0_user_p, PLL_CON0_MUX_CLKCMU_PERIC0_IP0_USER, 4, 1),
+	MUX(CLK_MOUT_PERIC0_IP1_USER, "mout_peric0_ip1_user",
+	    mout_peric0_ip1_user_p, PLL_CON0_MUX_CLKCMU_PERIC0_IP1_USER, 4, 1),
+	MUX(CLK_MOUT_PERIC0_NOC_USER, "mout_peric0_noc_user",
+	    mout_peric0_noc_user_p, PLL_CON0_MUX_CLKCMU_PERIC0_NOC_USER, 4, 1),
+	MUX(CLK_MOUT_PERIC0_DBG_UART, "mout_peric0_dbg_uart",
+	    mout_peric0_dbg_uart_p, CLK_CON_MUX_MUX_CLK_PERIC0_DBG_UART, 0, 2),
+	MUX(CLK_MOUT_PERIC0_I2C, "mout_peric0_i2c", mout_peric0_i2c_p,
+	    CLK_CON_MUX_MUX_CLK_PERIC0_I2C, 0, 2),
+	MUX(CLK_MOUT_PERIC0_USI04, "mout_peric0_usi04", mout_peric0_usi04_p,
+	    CLK_CON_MUX_MUX_CLK_PERIC0_USI04, 0, 2),
+};
+
+static const struct samsung_div_clock peric0_div_clks[] __initconst = {
+	DIV(CLK_DOUT_PERIC0_DBG_UART, "dout_peric0_dbg_uart",
+	    "mout_peric0_dbg_uart", CLK_CON_DIV_DIV_CLK_PERIC0_DBG_UART, 0, 4),
+	DIV(CLK_DOUT_PERIC0_I2C, "dout_peric0_i2c", "mout_peric0_i2c",
+	    CLK_CON_DIV_DIV_CLK_PERIC0_I2C, 0, 4),
+	DIV(CLK_DOUT_PERIC0_USI04, "dout_peric0_usi04", "mout_peric0_usi04",
+	    CLK_CON_DIV_DIV_CLK_PERIC0_USI04, 0, 7),
+};
+
+static const struct samsung_cmu_info peric0_cmu_info __initconst = {
+	.mux_clks		= peric0_mux_clks,
+	.nr_mux_clks		= ARRAY_SIZE(peric0_mux_clks),
+	.div_clks		= peric0_div_clks,
+	.nr_div_clks		= ARRAY_SIZE(peric0_div_clks),
+	.nr_clk_ids		= CLKS_NR_PERIC0,
+	.clk_regs		= peric0_clk_regs,
+	.nr_clk_regs		= ARRAY_SIZE(peric0_clk_regs),
+	.clk_name		= "noc",
+};
 
 /* ---- CMU_PERIC1 --------------------------------------------------------- */
 
@@ -325,6 +402,9 @@ static int __init exynos2400_cmu_probe(struct platform_device *pdev)
 
 static const struct of_device_id exynos2400_cmu_of_match[] = {
 	{
+		.compatible = "samsung,exynos2400-cmu-peric0",
+		.data = &peric0_cmu_info,
+	}, {
 		.compatible = "samsung,exynos2400-cmu-peric1",
 		.data = &peric1_cmu_info,
 	}, {
