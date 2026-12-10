@@ -874,6 +874,17 @@ config INPUT_IDEAPAD_SLIDEBAR
 	  To compile this driver as a module, choose M here: the
 	  module will be called ideapad_slidebar.
 
+config INPUT_S2MPS27_KEYS
+	tristate "Samsung S2MPS27 PMIC keys, over ACPM"
+	depends on EXYNOS_ACPM_PROTOCOL || COMPILE_TEST
+	help
+	  Say Y here to support the power and volume down keys of the
+	  Samsung S2MPS27 PMIC of the Exynos2400, which the ACPM firmware
+	  gives access to.
+
+	  To compile this driver as a module, choose M here: the module
+	  will be called s2mps27-keys.
+
 config INPUT_SOC_BUTTON_ARRAY
 	tristate "Windows-compatible SoC Button Array"
 	depends on KEYBOARD_GPIO && ACPI
