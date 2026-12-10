@@ -801,6 +801,12 @@
 					regulator-always-on;
 				};
 
+				s2mps27_ldo5: ldo5 {
+					regulator-name = "vdd_ldo5";
+					regulator-min-microvolt = <1600000>;
+					regulator-max-microvolt = <1900000>;
+				};
+
 				s2mps27_ldo9: ldo9 {
 					regulator-name = "vdd_ldo9";
 					regulator-min-microvolt = <3000000>;
