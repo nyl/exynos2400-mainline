@@ -803,6 +803,14 @@
 			};
 		};
 
+		s2mps28_2: pmic@3 {
+			compatible = "samsung,s2mps28-pmic";
+			reg = <0x3>;
+			gpio-controller;
+			#gpio-cells = <2>;
+			samsung,vgpio-syscon = <&sysreg_alive 0x82c 1>;
+		};
+
 		pmic@b {
 			compatible = "samsung,s2mps28-pmic";
 			reg = <0xb>;
@@ -871,6 +879,30 @@
 			status = "disabled";
 		};
 
+		usi_uart_bt: usi@110400c0 {
+			compatible = "samsung,exynos2400-usi", "samsung,exynos850-usi";
+			reg = <0x0 0x110400c0 0x0 0x20>;
+			samsung,mode = <USI_MODE_UART>;
+			#address-cells = <2>;
+			#size-cells = <2>;
+			ranges;
+			clocks = <&cmu_peric1 CLK_GOUT_PERIC1_BT_UART_PCLK>,
+				 <&cmu_peric1 CLK_GOUT_PERIC1_BT_UART_IPCLK>;
+			clock-names = "pclk", "ipclk";
+			status = "disabled";
+
+			serial_1: serial@11040000 {
+				compatible = "samsung,exynos2400-uart", "google,gs101-uart";
+				reg = <0x0 0x11040000 0x0 0xc0>;
+				interrupts = <GIC_SPI 570 IRQ_TYPE_LEVEL_HIGH>;
+				clocks = <&cmu_peric1 CLK_GOUT_PERIC1_BT_UART_PCLK>,
+					 <&cmu_peric1 CLK_GOUT_PERIC1_BT_UART_IPCLK>;
+				clock-names = "uart", "clk_uart_baud0";
+				samsung,uart-fifosize = <256>;
+				status = "disabled";
+			};
+		};
+
 		pinctrl_peric1: pinctrl@11030000 {
 			compatible = "samsung,exynos2400-pinctrl";
 			reg = <0x0 0x11030000 0x0 0x1000>;
@@ -893,6 +925,11 @@
 				compatible = "samsung,exynos850-wakeup-eint",
 					     "samsung,exynos7-wakeup-eint";
 			};
+		};
+
+		sysreg_alive: syscon@12820000 {
+			compatible = "samsung,exynos2400-alive-sysreg", "syscon";
+			reg = <0x0 0x12820000 0x0 0x1000>;
 		};
 
 		pmu_system_controller: system-controller@12860000 {
