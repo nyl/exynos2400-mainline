@@ -65,6 +65,11 @@
 		regulator-always-on;
 	};
 
+	abox-tmp {
+		compatible = "samsung,exynos2400-abox-tmp";
+		power-domains = <&pd_aud>;
+	};
+
 	battery: battery {
 		compatible = "simple-battery";
 		device-chemistry = "lithium-ion";
