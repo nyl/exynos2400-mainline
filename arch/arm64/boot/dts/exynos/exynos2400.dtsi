@@ -733,6 +733,38 @@
 		clock-output-names = "dout_cmu_hsi1_noc_pcie";
 	};
 
+	/*
+	 * CMU_AUD inputs from CMU_TOP. Placeholders until a CMU_TOP driver
+	 * exists.
+	 */
+	cmu_top_aud_noc: clock-cmu-top-aud-noc {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <200000000>;
+		clock-output-names = "dout_cmu_aud_noc";
+	};
+
+	cmu_top_aud_cpu: clock-cmu-top-aud-cpu {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <664000000>;
+		clock-output-names = "dout_cmu_aud_cpu";
+	};
+
+	cmu_top_aud_audif0: clock-cmu-top-aud-audif0 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <196608000>;
+		clock-output-names = "dout_cmu_aud_audif0";
+	};
+
+	cmu_top_aud_audif1: clock-cmu-top-aud-audif1 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <180633600>;
+		clock-output-names = "dout_cmu_aud_audif1";
+	};
+
 	/* Placeholder for the CMU_APM clock of the mailboxes. */
 	apm_pclk: clock-apm-pclk {
 		compatible = "fixed-clock";
@@ -1273,6 +1305,19 @@
 				#size-cells = <0>;
 				status = "disabled";
 			};
+		};
+
+		cmu_aud: clock-controller@12000000 {
+			compatible = "samsung,exynos2400-cmu-aud";
+			reg = <0x0 0x12000000 0x0 0x8000>;
+			#clock-cells = <1>;
+			clocks = <&xtcxo>,
+				 <&cmu_top_aud_noc>,
+				 <&cmu_top_aud_cpu>,
+				 <&cmu_top_aud_audif0>,
+				 <&cmu_top_aud_audif1>;
+			clock-names = "oscclk", "noc", "cpu", "audif0", "audif1";
+			power-domains = <&pd_aud>;
 		};
 
 		abox: dsp@12600000 {
