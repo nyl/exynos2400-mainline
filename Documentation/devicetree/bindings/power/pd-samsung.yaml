@@ -19,6 +19,7 @@ allOf:
 properties:
   compatible:
     enum:
+      - samsung,exynos2400-pd
       - samsung,exynos4210-pd
       - samsung,exynos5433-pd
 
@@ -37,6 +38,13 @@ properties:
     description:
       Human readable string with domain name. Will be visible in userspace
       to let user to distinguish between multiple domains in SoC.
+
+  samsung,tz-state-id:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    description:
+      Identifier the secure monitor knows the TrustZone state of the domain by,
+      which is saved before the domain is powered off and restored after it is
+      powered on.
 
   "#power-domain-cells":
     const: 0
