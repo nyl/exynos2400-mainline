@@ -243,6 +243,11 @@
 &hsi2c_16 {
 	status = "okay";
 
+	fuel-gauge@36 {
+		compatible = "maxim,max77705-battery";
+		reg = <0x36>;
+		maxim,rsns-microohm = <2000>;
+	};
 };
 
 &usi_hsi2c_34 {
