@@ -92,6 +92,24 @@
 		};
 	};
 
+	sound {
+		compatible = "simple-audio-card";
+		simple-audio-card,name = "Samsung Galaxy S24";
+		simple-audio-card,format = "dsp_a";
+		simple-audio-card,bitclock-master = <&sound_cpu>;
+		simple-audio-card,frame-master = <&sound_cpu>;
+
+		sound_cpu: simple-audio-card,cpu {
+			sound-dai = <&abox_uaif3>;
+			dai-tdm-slot-num = <4>;
+			dai-tdm-slot-width = <16>;
+		};
+
+		simple-audio-card,codec {
+			sound-dai = <&cs35l43_bot>, <&cs35l43_rcv>;
+		};
+	};
+
 	gpio-keys {
 		compatible = "gpio-keys";
 
@@ -288,7 +306,7 @@
 	pinctrl-names = "default";
 
 	/* Bottom speaker */
-	amplifier@40 {
+	cs35l43_bot: amplifier@40 {
 		compatible = "cirrus,cs35l43";
 		reg = <0x40>;
 		interrupts-extended = <&gpa1 4 IRQ_TYPE_LEVEL_LOW>;
@@ -302,7 +320,7 @@
 	};
 
 	/* Receiver */
-	amplifier@41 {
+	cs35l43_rcv: amplifier@41 {
 		compatible = "cirrus,cs35l43";
 		reg = <0x41>;
 		interrupts-extended = <&gpa1 4 IRQ_TYPE_LEVEL_LOW>;
@@ -538,6 +556,10 @@
 
 &abox {
 	memory-region = <&abox_rmem>;
+	status = "okay";
+};
+
+&abox_uaif3 {
 	status = "okay";
 };
 

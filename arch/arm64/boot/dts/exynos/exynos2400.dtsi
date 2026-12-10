@@ -1335,6 +1335,16 @@
 			status = "disabled";
 		};
 
+		abox_uaif3: audio-controller@12050c60 {
+			compatible = "samsung,exynos2400-abox-uaif";
+			reg = <0x0 0x12050c60 0x0 0x20>;
+			clocks = <&cmu_aud CLK_GOUT_AUD_ABOX_BCLK_UAIF3>;
+			clock-names = "bclk";
+			samsung,rproc = <&abox>;
+			#sound-dai-cells = <0>;
+			status = "disabled";
+		};
+
 		sysreg_ufs: syscon@17020000 {
 			compatible = "samsung,exynos2400-ufs-sysreg", "syscon";
 			reg = <0x0 0x17020000 0x0 0x1000>;
