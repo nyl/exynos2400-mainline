@@ -666,6 +666,31 @@
 	};
 
 	/*
+	 * CMU_PERIC0 inputs from CMU_TOP. Placeholders until a CMU_TOP driver
+	 * exists.
+	 */
+	cmu_top_peric0_noc: clock-cmu-top-peric0-noc {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <200000000>;
+		clock-output-names = "dout_cmu_peric0_noc";
+	};
+
+	cmu_top_peric0_ip0: clock-cmu-top-peric0-ip0 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <400000000>;
+		clock-output-names = "dout_cmu_peric0_ip0";
+	};
+
+	cmu_top_peric0_ip1: clock-cmu-top-peric0-ip1 {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <400000000>;
+		clock-output-names = "dout_cmu_peric0_ip1";
+	};
+
+	/*
 	 * CMU_PERIC1 inputs from CMU_TOP. Placeholders until a CMU_TOP driver
 	 * exists.
 	 */
@@ -1063,6 +1088,52 @@
 				 <&cmu_top_hsi1_noc_pcie>;
 			clock-names = "oscclk", "noc", "noc_pcie";
 			power-domains = <&pd_hsi1>;
+		};
+
+		cmu_peric0: clock-controller@10800000 {
+			compatible = "samsung,exynos2400-cmu-peric0";
+			reg = <0x0 0x10800000 0x0 0x8000>;
+			#clock-cells = <1>;
+
+			clocks = <&xtcxo>,
+				 <&cmu_top_peric0_noc>,
+				 <&cmu_top_peric0_ip0>,
+				 <&cmu_top_peric0_ip1>;
+			clock-names = "oscclk", "noc", "ip0", "ip1";
+		};
+
+		syscon_peric0_1: syscon@10821000 {
+			compatible = "samsung,exynos2400-peric0-sysreg", "syscon";
+			reg = <0x0 0x10821000 0x0 0x100>;
+		};
+
+		usi_hsi2c_9: usi@109100c0 {
+			compatible = "samsung,exynos2400-usi", "samsung,exynos850-usi";
+			reg = <0x0 0x109100c0 0x0 0x20>;
+			samsung,sysreg = <&syscon_peric0_1 0x28>;
+			samsung,mode = <USI_MODE_I2C>;
+			#address-cells = <2>;
+			#size-cells = <2>;
+			ranges;
+			clocks = <&cmu_peric0 CLK_MOUT_PERIC0_NOC_USER>,
+				 <&cmu_peric0 CLK_DOUT_PERIC0_I2C>;
+			clock-names = "pclk", "ipclk";
+			status = "disabled";
+
+			hsi2c_9: i2c@10910000 {
+				compatible = "samsung,exynos2400-hsi2c",
+					     "samsung,exynosautov9-hsi2c";
+				reg = <0x0 0x10910000 0x0 0xc0>;
+				interrupts = <GIC_SPI 566 IRQ_TYPE_LEVEL_HIGH>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+				clocks = <&cmu_peric0 CLK_DOUT_PERIC0_I2C>,
+					 <&cmu_peric0 CLK_MOUT_PERIC0_NOC_USER>;
+				clock-names = "hsi2c", "hsi2c_pclk";
+				pinctrl-0 = <&hsi2c9_bus>;
+				pinctrl-names = "default";
+				status = "disabled";
+			};
 		};
 
 		cmu_peric1: clock-controller@11000000 {
