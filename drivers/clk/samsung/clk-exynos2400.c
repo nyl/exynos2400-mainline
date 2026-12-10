@@ -17,6 +17,7 @@
 
 /* NOTE: Must be equal to the last clock ID increased by one */
 #define CLKS_NR_PERIC1			(CLK_DOUT_PERIC1_USI10 + 1)
+#define CLKS_NR_HSI1			(CLK_MOUT_HSI1_NOC_PCIE_USER + 1)
 
 /* ---- CMU_PERIC1 --------------------------------------------------------- */
 
@@ -264,6 +265,41 @@ static const struct samsung_cmu_info peric1_cmu_info __initconst = {
 	.clk_name		= "noc",
 };
 
+/* ---- CMU_HSI1 ----------------------------------------------------------- */
+
+/* Register Offset definitions for CMU_HSI1 (0x18000000) */
+#define PLL_CON0_MUX_CLKCMU_HSI1_NOC_PCIE_USER			0x600
+#define PLL_CON1_MUX_CLKCMU_HSI1_NOC_PCIE_USER			0x604
+#define PLL_CON0_MUX_CLKCMU_HSI1_NOC_USER			0x610
+#define PLL_CON1_MUX_CLKCMU_HSI1_NOC_USER			0x614
+
+static const unsigned long hsi1_clk_regs[] __initconst = {
+	PLL_CON0_MUX_CLKCMU_HSI1_NOC_PCIE_USER,
+	PLL_CON1_MUX_CLKCMU_HSI1_NOC_PCIE_USER,
+	PLL_CON0_MUX_CLKCMU_HSI1_NOC_USER,
+	PLL_CON1_MUX_CLKCMU_HSI1_NOC_USER,
+};
+
+PNAME(mout_hsi1_noc_user_p)		= { "oscclk", "dout_cmu_hsi1_noc" };
+PNAME(mout_hsi1_noc_pcie_user_p)	= { "oscclk", "dout_cmu_hsi1_noc_pcie" };
+
+static const struct samsung_mux_clock hsi1_mux_clks[] __initconst = {
+	MUX(CLK_MOUT_HSI1_NOC_USER, "mout_hsi1_noc_user",
+	    mout_hsi1_noc_user_p, PLL_CON0_MUX_CLKCMU_HSI1_NOC_USER, 4, 1),
+	MUX(CLK_MOUT_HSI1_NOC_PCIE_USER, "mout_hsi1_noc_pcie_user",
+	    mout_hsi1_noc_pcie_user_p, PLL_CON0_MUX_CLKCMU_HSI1_NOC_PCIE_USER,
+	    4, 1),
+};
+
+static const struct samsung_cmu_info hsi1_cmu_info __initconst = {
+	.mux_clks		= hsi1_mux_clks,
+	.nr_mux_clks		= ARRAY_SIZE(hsi1_mux_clks),
+	.nr_clk_ids		= CLKS_NR_HSI1,
+	.clk_regs		= hsi1_clk_regs,
+	.nr_clk_regs		= ARRAY_SIZE(hsi1_clk_regs),
+	.clk_name		= "noc",
+};
+
 static int __init exynos2400_cmu_probe(struct platform_device *pdev)
 {
 	const struct samsung_cmu_info *info;
@@ -279,6 +315,9 @@ static const struct of_device_id exynos2400_cmu_of_match[] = {
 	{
 		.compatible = "samsung,exynos2400-cmu-peric1",
 		.data = &peric1_cmu_info,
+	}, {
+		.compatible = "samsung,exynos2400-cmu-hsi1",
+		.data = &hsi1_cmu_info,
 	}, { }
 };
 
