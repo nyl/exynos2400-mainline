@@ -1275,6 +1275,21 @@
 			};
 		};
 
+		abox: dsp@12600000 {
+			compatible = "samsung,exynos2400-abox";
+			reg = <0x0 0x12600000 0x0 0x40000>,
+			      <0x0 0x12010000 0x0 0x10000>,
+			      <0x0 0x120f1000 0x0 0x1000>,
+			      <0x0 0x120f2000 0x0 0x1004>,
+			      <0x0 0x12150000 0x0 0xa000>;
+			reg-names = "sram", "sysreg", "gicd", "gicc", "sysmmu";
+			interrupts = <GIC_SPI 75 IRQ_TYPE_LEVEL_HIGH>;
+			power-domains = <&pd_aud>;
+			firmware-name = "calliope_sram.bin", "calliope_dram.bin";
+			samsung,pmu-syscon = <&pmu_system_controller>;
+			status = "disabled";
+		};
+
 		sysreg_ufs: syscon@17020000 {
 			compatible = "samsung,exynos2400-ufs-sysreg", "syscon";
 			reg = <0x0 0x17020000 0x0 0x1000>;

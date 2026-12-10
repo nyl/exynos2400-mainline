@@ -74,11 +74,6 @@
 		regulator-always-on;
 	};
 
-	abox-tmp {
-		compatible = "samsung,exynos2400-abox-tmp";
-		power-domains = <&pd_aud>;
-	};
-
 	battery: battery {
 		compatible = "simple-battery";
 		device-chemistry = "lithium-ion";
@@ -118,8 +113,18 @@
 		#size-cells = <1>;
 		ranges;
 
+		reserved@880000000 {
+			reg = <0x8 0x80000000 0xd800000>;
+			no-map;
+		};
+
 		abox_rmem: abox-rmem@88d800000 {
-			reg = <0x8 0x80000000 0x2df00000>;
+			reg = <0x8 0x8d800000 0x2800000>;
+			no-map;
+		};
+
+		reserved@890000000 {
+			reg = <0x8 0x90000000 0x1ff00000>;
 			no-map;
 		};
 
@@ -529,6 +534,11 @@
 		samsung,pin-function = <EXYNOS_PIN_FUNC_2>;
 		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
 	};
+};
+
+&abox {
+	memory-region = <&abox_rmem>;
+	status = "okay";
 };
 
 &usi_uart_bt {
