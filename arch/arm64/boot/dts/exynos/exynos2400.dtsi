@@ -737,6 +737,8 @@
 		#clock-cells = <1>;
 		mboxes = <&ap2apm_mailbox>;
 		shmem = <&apm_sram>;
+		#address-cells = <1>;
+		#size-cells = <0>;
 
 		pmic-1 {
 			compatible = "samsung,s2mps27-pmic";
@@ -766,6 +768,32 @@
 					regulator-name = "vdd_ldo18";
 					regulator-min-microvolt = <1800000>;
 					regulator-max-microvolt = <1800000>;
+				};
+			};
+		};
+
+		pmic@2 {
+			compatible = "samsung,s2mpm07-pmic";
+			reg = <0x2>;
+
+			regulators {
+				s2mpm07_buck1: buck1 {
+					regulator-name = "vdd_buck1r";
+					regulator-min-microvolt = <1025000>;
+					regulator-max-microvolt = <1025000>;
+				};
+			};
+		};
+
+		pmic@b {
+			compatible = "samsung,s2mps28-pmic";
+			reg = <0xb>;
+
+			regulators {
+				s2mps28_4_buck_sr1: buck_sr1 {
+					regulator-name = "vdd_buck_sr1s4";
+					regulator-min-microvolt = <1350000>;
+					regulator-max-microvolt = <1350000>;
 				};
 			};
 		};
