@@ -65,6 +65,13 @@
 		regulator-always-on;
 	};
 
+	battery: battery {
+		compatible = "simple-battery";
+		device-chemistry = "lithium-ion";
+		voltage-max-design-microvolt = <4450000>;
+		charge-full-design-microamp-hours = <3880000>;
+	};
+
 	chosen {
 		framebuffer: framebuffer {
 			compatible = "simple-framebuffer";
@@ -254,10 +261,31 @@
 &hsi2c_16 {
 	status = "okay";
 
+	max77705: pmic@66 {
+		compatible = "maxim,max77775", "maxim,max77705";
+		reg = <0x66>;
+		interrupts-extended = <&gpa0 0 IRQ_TYPE_LEVEL_LOW>;
+		interrupt-controller;
+		#interrupt-cells = <1>;
+		pinctrl-0 = <&pmic_irq>;
+		pinctrl-names = "default";
+	};
+
+	max77705_charger: charger@69 {
+		compatible = "maxim,max77705-charger";
+		reg = <0x69>;
+		monitored-battery = <&battery>;
+		interrupt-parent = <&max77705>;
+		interrupts = <0>;
+	};
+
 	fuel-gauge@36 {
 		compatible = "maxim,max77705-battery";
 		reg = <0x36>;
+		power-supplies = <&max77705_charger>;
 		maxim,rsns-microohm = <2000>;
+		interrupt-parent = <&max77705>;
+		interrupts = <2>;
 	};
 };
 
