@@ -29,6 +29,17 @@ config PHY_EXYNOS_PCIE
 	  Enable PCIe PHY support for Exynos SoC series.
 	  This driver provides PHY interface for Exynos PCIe controller.
 
+config PHY_EXYNOS2400_PCIE
+	tristate "Exynos 2400 PCIe DW-PHY driver"
+	depends on OF && (ARCH_EXYNOS || COMPILE_TEST)
+	select GENERIC_PHY
+	select MFD_SYSCON
+	help
+	  Enable PCIe Synopsys DW-PHY support for Samsung Exynos 2400 SoCs.
+	  This driver configures the PCIe reference clock, loads the DW-PHY
+	  SRAM firmware, and applies lane and PLL tuning required for PCIe
+	  Gen2/Gen3 link training.
+
 config PHY_SAMSUNG_UFS
 	tristate "Exynos SoC series UFS PHY driver"
 	depends on OF && (ARCH_EXYNOS || COMPILE_TEST)
