@@ -146,6 +146,9 @@ static int exynos_usi_set_sw_conf(struct exynos_usi *usi, size_t mode)
 	if (mode < usi->data->min_mode || mode > usi->data->max_mode)
 		return -EINVAL;
 
+	if (!usi->sysreg)
+		return 0;
+
 	val = exynos_usi_modes[usi->data->ver][mode].val;
 	ret = regmap_update_bits(usi->sysreg, usi->sw_conf,
 				 usi->data->sw_conf_mask, val);
@@ -256,10 +259,12 @@ static int exynos_usi_parse_dt(struct device_node *np, struct exynos_usi *usi)
 		return -EINVAL;
 	usi->mode = mode;
 
-	usi->sysreg = syscon_regmap_lookup_by_phandle_args(np, "samsung,sysreg",
-							   1, &usi->sw_conf);
-	if (IS_ERR(usi->sysreg))
-		return PTR_ERR(usi->sysreg);
+	if (of_property_present(np, "samsung,sysreg")) {
+		usi->sysreg = syscon_regmap_lookup_by_phandle_args(np, "samsung,sysreg",
+								   1, &usi->sw_conf);
+		if (IS_ERR(usi->sysreg))
+			return PTR_ERR(usi->sysreg);
+	}
 
 	usi->clkreq_on = of_property_read_bool(np, "samsung,clkreq-on");
 
