@@ -1,0 +1,64 @@
+/* SPDX-License-Identifier: GPL-2.0 */
+/*
+ * Messages exchanged with the firmware of the Exynos ABOX audio DSP.
+ *
+ * Copyright (c) 2026 Nitescu Ion Laurentiu <me@nyl.ro>
+ */
+
+#ifndef __LINUX_REMOTEPROC_EXYNOS_ABOX_H
+#define __LINUX_REMOTEPROC_EXYNOS_ABOX_H
+
+#include <linux/types.h>
+
+struct rproc;
+
+/* Identifiers of the messages, in the first word of a message. */
+enum abox_ipc_id {
+	ABOX_IPC_RECEIVED,
+	ABOX_IPC_SYSTEM,
+};
+
+/* Types of the system messages. */
+enum abox_system_msg {
+	ABOX_SYSTEM_SUSPEND = 1,
+	ABOX_SYSTEM_RESUME,
+	ABOX_SYSTEM_BOOT_DONE,
+	ABOX_SYSTEM_CHANGE_GEAR,
+	ABOX_SYSTEM_CHANGED_GEAR = 9,
+	ABOX_SYSTEM_REPORT_LOG = 0x10,
+	ABOX_SYSTEM_REPORT_DUMP = 0x20,
+	ABOX_SYSTEM_REPORT_FAULT = 0xfa,
+};
+
+#define ABOX_IPC_BUNDLE_SIZE	740
+
+struct abox_ipc_system_msg {
+	u32 msgtype;
+	s32 param1;
+	s32 param2;
+	s32 param3;
+	u8 bundle[ABOX_IPC_BUNDLE_SIZE];
+};
+
+/**
+ * struct abox_ipc_msg - message of the firmware
+ * @ipcid: one of enum abox_ipc_id
+ * @task_id: task the message is for, 0 for the system messages
+ * @system: body of a system message
+ */
+struct abox_ipc_msg {
+	u32 ipcid;
+	u32 task_id;
+	union {
+		struct abox_ipc_system_msg system;
+	};
+};
+
+typedef void (*abox_ipc_handler_t)(void *priv, const struct abox_ipc_msg *msg, size_t size);
+
+int abox_ipc_send(struct rproc *rproc, const struct abox_ipc_msg *msg, size_t size);
+int abox_ipc_register_handler(struct rproc *rproc, u32 ipcid, abox_ipc_handler_t handler,
+			      void *priv);
+void abox_ipc_unregister_handler(struct rproc *rproc, u32 ipcid, abox_ipc_handler_t handler);
+
+#endif /* __LINUX_REMOTEPROC_EXYNOS_ABOX_H */

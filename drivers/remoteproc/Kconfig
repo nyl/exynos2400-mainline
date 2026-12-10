@@ -376,6 +376,15 @@ config TI_K3_R5_REMOTEPROC
 	  It's safe to say N here if you're not interested in utilizing
 	  a slave processor.
 
+config EXYNOS_ABOX_REMOTEPROC
+	tristate "Samsung Exynos ABOX audio DSP remoteproc support"
+	depends on ARCH_EXYNOS || COMPILE_TEST
+	depends on PM
+	select MFD_SYSCON
+	help
+	  Say y or m here to support the Samsung Exynos2400 ABOX audio DSP
+	  subsystem via the remote processor framework.
+
 config XLNX_R5_REMOTEPROC
 	tristate "Xilinx R5 remoteproc support"
 	depends on PM && ARCH_ZYNQMP
