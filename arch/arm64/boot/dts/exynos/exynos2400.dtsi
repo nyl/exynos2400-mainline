@@ -366,22 +366,27 @@
 
 		opp-2208000000 {
 			opp-hz = /bits/ 64 <2208000000>;
+			turbo-mode;
 		};
 
 		opp-2304000000 {
 			opp-hz = /bits/ 64 <2304000000>;
+			turbo-mode;
 		};
 
 		opp-2400000000 {
 			opp-hz = /bits/ 64 <2400000000>;
+			turbo-mode;
 		};
 
 		opp-2496000000 {
 			opp-hz = /bits/ 64 <2496000000>;
+			turbo-mode;
 		};
 
 		opp-2592000000 {
 			opp-hz = /bits/ 64 <2592000000>;
+			turbo-mode;
 		};
 	};
 
@@ -471,26 +476,32 @@
 
 		opp-2496000000 {
 			opp-hz = /bits/ 64 <2496000000>;
+			turbo-mode;
 		};
 
 		opp-2592000000 {
 			opp-hz = /bits/ 64 <2592000000>;
+			turbo-mode;
 		};
 
 		opp-2688000000 {
 			opp-hz = /bits/ 64 <2688000000>;
+			turbo-mode;
 		};
 
 		opp-2784000000 {
 			opp-hz = /bits/ 64 <2784000000>;
+			turbo-mode;
 		};
 
 		opp-2880000000 {
 			opp-hz = /bits/ 64 <2880000000>;
+			turbo-mode;
 		};
 
 		opp-2900000000 {
 			opp-hz = /bits/ 64 <2900000000>;
+			turbo-mode;
 		};
 	};
 
@@ -588,30 +599,37 @@
 
 		opp-2688000000 {
 			opp-hz = /bits/ 64 <2688000000>;
+			turbo-mode;
 		};
 
 		opp-2784000000 {
 			opp-hz = /bits/ 64 <2784000000>;
+			turbo-mode;
 		};
 
 		opp-2880000000 {
 			opp-hz = /bits/ 64 <2880000000>;
+			turbo-mode;
 		};
 
 		opp-2976000000 {
 			opp-hz = /bits/ 64 <2976000000>;
+			turbo-mode;
 		};
 
 		opp-3072000000 {
 			opp-hz = /bits/ 64 <3072000000>;
+			turbo-mode;
 		};
 
 		opp-3168000000 {
 			opp-hz = /bits/ 64 <3168000000>;
+			turbo-mode;
 		};
 
 		opp-3226000000 {
 			opp-hz = /bits/ 64 <3226000000>;
+			turbo-mode;
 		};
 	};
 
@@ -1090,19 +1108,19 @@
 
 			trips {
 				big_alert: trip-alert {
-					temperature = <75000>;
+					temperature = <65000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};
 
 				big_hot: trip-hot {
-					temperature = <95000>;
+					temperature = <100000>;
 					hysteresis = <5000>;
 					type = "hot";
 				};
 
 				big_crit: trip-crit {
-					temperature = <115000>;
+					temperature = <125000>;
 					hysteresis = <0>;
 					type = "critical";
 				};
@@ -1111,7 +1129,10 @@
 			cooling-maps {
 				map0 {
 					trip = <&big_alert>;
-					cooling-device = <&cpu9 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&cpu9 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
 				};
 			};
 		};
@@ -1123,19 +1144,19 @@
 
 			trips {
 				midh_alert: trip-alert {
-					temperature = <75000>;
+					temperature = <65000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};
 
 				midh_hot: trip-hot {
-					temperature = <95000>;
+					temperature = <100000>;
 					hysteresis = <5000>;
 					type = "hot";
 				};
 
 				midh_crit: trip-crit {
-					temperature = <115000>;
+					temperature = <125000>;
 					hysteresis = <0>;
 					type = "critical";
 				};
@@ -1144,7 +1165,10 @@
 			cooling-maps {
 				map0 {
 					trip = <&midh_alert>;
-					cooling-device = <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&cpu9 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
 				};
 			};
 		};
@@ -1156,19 +1180,19 @@
 
 			trips {
 				midl_alert: trip-alert {
-					temperature = <75000>;
+					temperature = <65000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};
 
 				midl_hot: trip-hot {
-					temperature = <95000>;
+					temperature = <100000>;
 					hysteresis = <5000>;
 					type = "hot";
 				};
 
 				midl_crit: trip-crit {
-					temperature = <115000>;
+					temperature = <125000>;
 					hysteresis = <0>;
 					type = "critical";
 				};
@@ -1177,7 +1201,10 @@
 			cooling-maps {
 				map0 {
 					trip = <&midl_alert>;
-					cooling-device = <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&cpu9 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
 				};
 			};
 		};
@@ -1189,19 +1216,19 @@
 
 			trips {
 				little_alert: trip-alert {
-					temperature = <75000>;
+					temperature = <65000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};
 
 				little_hot: trip-hot {
-					temperature = <95000>;
+					temperature = <100000>;
 					hysteresis = <5000>;
 					type = "hot";
 				};
 
 				little_crit: trip-crit {
-					temperature = <115000>;
+					temperature = <125000>;
 					hysteresis = <0>;
 					type = "critical";
 				};
@@ -1210,7 +1237,10 @@
 			cooling-maps {
 				map0 {
 					trip = <&little_alert>;
-					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
+					cooling-device = <&cpu0 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&cpu4 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&cpu7 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>,
+							 <&cpu9 THERMAL_NO_LIMIT THERMAL_NO_LIMIT>;
 				};
 			};
 		};
@@ -1222,21 +1252,15 @@
 
 			trips {
 				g3d_alert: trip-alert {
-					temperature = <75000>;
+					temperature = <65000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};
 
 				g3d_hot: trip-hot {
-					temperature = <95000>;
+					temperature = <100000>;
 					hysteresis = <5000>;
 					type = "hot";
-				};
-
-				g3d_crit: trip-crit {
-					temperature = <115000>;
-					hysteresis = <0>;
-					type = "critical";
 				};
 			};
 		};
@@ -1248,21 +1272,15 @@
 
 			trips {
 				isp_alert: trip-alert {
-					temperature = <75000>;
+					temperature = <65000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};
 
 				isp_hot: trip-hot {
-					temperature = <95000>;
+					temperature = <100000>;
 					hysteresis = <5000>;
 					type = "hot";
-				};
-
-				isp_crit: trip-crit {
-					temperature = <115000>;
-					hysteresis = <0>;
-					type = "critical";
 				};
 			};
 		};
@@ -1274,21 +1292,15 @@
 
 			trips {
 				npu_alert: trip-alert {
-					temperature = <75000>;
+					temperature = <65000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};
 
 				npu_hot: trip-hot {
-					temperature = <95000>;
+					temperature = <100000>;
 					hysteresis = <5000>;
 					type = "hot";
-				};
-
-				npu_crit: trip-crit {
-					temperature = <115000>;
-					hysteresis = <0>;
-					type = "critical";
 				};
 			};
 		};
@@ -1300,21 +1312,15 @@
 
 			trips {
 				cp_alert: trip-alert {
-					temperature = <75000>;
+					temperature = <65000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};
 
 				cp_hot: trip-hot {
-					temperature = <95000>;
+					temperature = <100000>;
 					hysteresis = <5000>;
 					type = "hot";
-				};
-
-				cp_crit: trip-crit {
-					temperature = <115000>;
-					hysteresis = <0>;
-					type = "critical";
 				};
 			};
 		};
