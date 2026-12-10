@@ -234,6 +234,13 @@
 
 &pinctrl_peric1 {
 	status = "okay";
+
+	bt_btwake: bt-btwake-pins {
+		samsung,pins = "gpc4-0";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_OUTPUT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+		samsung,pin-val = <1>;
+	};
 };
 
 &pinctrl_peric2 {
@@ -318,6 +325,7 @@
 		compatible = "qcom,wcn7850-pmu";
 
 		wlan-enable-gpios = <&gpb1 3 GPIO_ACTIVE_HIGH>;
+		bt-enable-gpios = <&s2mps28_2 1 GPIO_ACTIVE_HIGH>;
 
 		vdd-supply = <&s2mpm07_buck1>;
 		vddio-supply = <&vreg_usb_1v8>;
@@ -419,5 +427,44 @@
 			vddpcie0p9-supply = <&vreg_pmu_pcie_0p9>;
 			vddpcie1p8-supply = <&vreg_pmu_pcie_1p8>;
 		};
+	};
+};
+
+&pinctrl_cmgp {
+	status = "okay";
+
+	uart1_bus_single: uart1-bus-pins {
+		samsung,pins = "gpq0-1", "gpq0-2", "gpq0-3";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_2>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_UP>;
+	};
+
+	uart1_bus_rxd: uart1-bus-rxd-pins {
+		samsung,pins = "gpq0-0";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_2>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+	};
+};
+
+&usi_uart_bt {
+	samsung,clkreq-on; /* needed for UART mode */
+	status = "okay";
+};
+
+&serial_1 {
+	pinctrl-0 = <&uart1_bus_single &uart1_bus_rxd &bt_btwake>;
+	pinctrl-names = "default";
+	status = "okay";
+
+	bluetooth {
+		compatible = "qcom,wcn7850-bt";
+		max-speed = <3000000>;
+		vddaon-supply = <&vreg_pmu_aon_0p59>;
+		vddrfa0p8-supply = <&vreg_pmu_rfa_0p8>;
+		vddrfa1p2-supply = <&vreg_pmu_rfa_1p2>;
+		vddrfa1p8-supply = <&vreg_pmu_rfa_1p8>;
+		vddrfacmn-supply = <&vreg_pmu_rfa_cmn>;
+		vddwlcx-supply = <&vreg_pmu_wlcx_0p8>;
+		vddwlmx-supply = <&vreg_pmu_wlmx_0p85>;
 	};
 };
