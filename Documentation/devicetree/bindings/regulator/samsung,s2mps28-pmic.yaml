@@ -24,6 +24,21 @@ properties:
     maxItems: 1
     description: SPMI slave ID of the PMIC.
 
+  gpio-controller: true
+
+  "#gpio-cells":
+    const: 2
+
+  samsung,vgpio-syscon:
+    $ref: /schemas/types.yaml#/definitions/phandle-array
+    items:
+      - items:
+          - description: phandle to ALIVE sysreg syscon node
+          - description: offset of VGPIO_TX_R11 register in sysreg
+          - description: sub-PMIC index for VGPIO pin mapping
+    description:
+      SYSREG_ALIVE VGPIO syscon used to drive GPIOs 1..5 of S2MPS28 sub-PMICs.
+
   regulators:
     type: object
     description: List of child nodes that specify the regulators.
@@ -40,7 +55,12 @@ properties:
 required:
   - compatible
   - reg
-  - regulators
+
+anyOf:
+  - required:
+      - regulators
+  - required:
+      - gpio-controller
 
 additionalProperties: false
 
