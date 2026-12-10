@@ -966,6 +966,15 @@
 			#mbox-cells = <0>;
 		};
 
+		pmic_keys: keys@12930000 {
+			compatible = "samsung,s2mps27-keys";
+			reg = <0x0 0x12930000 0x0 0x1000>,
+			      <0x0 0x12950000 0x0 0x1000>;
+			interrupts = <GIC_SPI 37 IRQ_TYPE_LEVEL_HIGH>;
+			samsung,acpm-ipc = <&acpm_ipc>;
+			wakeup-source;
+		};
+
 		syscon_peric1_2: syscon@11022000 {
 			compatible = "samsung,exynos2400-peric1-sysreg", "syscon";
 			reg = <0x0 0x11022000 0x0 0x100>;
