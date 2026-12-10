@@ -26,6 +26,9 @@ properties:
               - samsung,exynos2200-peric1-sysreg
               - samsung,exynos2200-peric2-sysreg
               - samsung,exynos2200-ufs-sysreg
+              - samsung,exynos2400-pcie-ctrl
+              - samsung,exynos2400-pcie-ssc
+              - samsung,exynos2400-pcie-sysreg
               - samsung,exynos2400-peric1-sysreg
               - samsung,exynos2400-ufs-sysreg
               - samsung,exynos3-sysreg
