@@ -10,6 +10,8 @@
 #include <linux/bits.h>
 #include <linux/err.h>
 #include <linux/firmware/samsung/exynos-acpm-protocol.h>
+#include <linux/gpio/driver.h>
+#include <linux/mfd/syscon.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
@@ -21,6 +23,13 @@
 #define S2MPS28_ACPM_CHAN_ID		2
 /* The regulators are in the PM1 block of the S2MPS28, PMIC1 of the S2MPM07. */
 #define S2MPS28_BASE_PM1		0x05
+#define S2MPS28_BASE_GPIO		0x0b
+
+#define S2MPS28_GPIO_STATUS1		0x04
+#define S2MPS28_GPIO_SET(n)		(0x05 + (n))
+#define S2MPS28_GPIO_OEN		BIT(6)
+#define S2MPS28_GPIO_OUT		BIT(5)
+#define S2MPS28_GPIO_COUNT		6
 
 #define S2MPS28_REG_BUCK_SR1_CTRL	0x66
 #define S2MPS28_REG_BUCK_SR1_OUT2	0x68
@@ -37,6 +46,10 @@
 
 struct s2mps28 {
 	struct acpm_handle *acpm;
+	struct regmap *vgpio;
+	struct gpio_chip gpio;
+	u32 vgpio_off;
+	u32 vgpio_idx;
 	u8 sid;
 };
 
@@ -141,6 +154,110 @@ static const struct s2mps28_chip s2mpm07_chip = {
 	.num_regulators = ARRAY_SIZE(s2mpm07_regulators),
 };
 
+static int s2mps28_gpio_get_direction(struct gpio_chip *gc, unsigned int offset)
+{
+	struct s2mps28 *pmic = gpiochip_get_data(gc);
+	u8 val;
+	int ret;
+
+	ret = pmic->acpm->ops->pmic.read_reg(pmic->acpm, S2MPS28_ACPM_CHAN_ID,
+					     S2MPS28_BASE_GPIO,
+					     S2MPS28_GPIO_SET(offset),
+					     pmic->sid, &val);
+	if (ret)
+		return ret;
+
+	return (val & S2MPS28_GPIO_OEN) ? GPIO_LINE_DIRECTION_OUT :
+					  GPIO_LINE_DIRECTION_IN;
+}
+
+static int s2mps28_gpio_direction_input(struct gpio_chip *gc,
+					unsigned int offset)
+{
+	struct s2mps28 *pmic = gpiochip_get_data(gc);
+
+	return pmic->acpm->ops->pmic.update_reg(pmic->acpm, S2MPS28_ACPM_CHAN_ID,
+						S2MPS28_BASE_GPIO,
+						S2MPS28_GPIO_SET(offset),
+						pmic->sid, 0, S2MPS28_GPIO_OEN);
+}
+
+static int s2mps28_gpio_set(struct gpio_chip *gc, unsigned int offset,
+			    int value)
+{
+	struct s2mps28 *pmic = gpiochip_get_data(gc);
+	int ret;
+
+	if (offset > 0 && pmic->vgpio) {
+		u32 vpin = (offset == 5) ? (20 + pmic->vgpio_idx) :
+					   (pmic->vgpio_idx * 4 + offset - 1);
+		u32 reg = pmic->vgpio_off + (vpin / 4) * 4;
+		u32 bit = vpin % 4;
+		u32 mask = BIT(bit) | BIT(bit + 4);
+		u32 val = BIT(bit + 4) | (value ? BIT(bit) : 0);
+
+		ret = regmap_update_bits(pmic->vgpio, reg, mask, val);
+	} else {
+		ret = pmic->acpm->ops->pmic.update_reg(pmic->acpm,
+						       S2MPS28_ACPM_CHAN_ID,
+						       S2MPS28_BASE_GPIO,
+						       S2MPS28_GPIO_SET(offset),
+						       pmic->sid,
+						       value ? S2MPS28_GPIO_OUT : 0,
+						       S2MPS28_GPIO_OUT);
+	}
+
+	return ret;
+}
+
+static int s2mps28_gpio_direction_output(struct gpio_chip *gc,
+					 unsigned int offset, int value)
+{
+	struct s2mps28 *pmic = gpiochip_get_data(gc);
+	u8 val = S2MPS28_GPIO_OEN | (value ? S2MPS28_GPIO_OUT : 0);
+	int ret;
+
+	if (offset > 0 && pmic->vgpio) {
+		ret = s2mps28_gpio_set(gc, offset, value);
+		if (ret)
+			return ret;
+		val = S2MPS28_GPIO_OEN;
+	}
+
+	return pmic->acpm->ops->pmic.update_reg(pmic->acpm, S2MPS28_ACPM_CHAN_ID,
+						S2MPS28_BASE_GPIO,
+						S2MPS28_GPIO_SET(offset),
+						pmic->sid, val,
+						S2MPS28_GPIO_OEN |
+						(offset == 0 ? S2MPS28_GPIO_OUT : 0));
+}
+
+static int s2mps28_gpio_get(struct gpio_chip *gc, unsigned int offset)
+{
+	struct s2mps28 *pmic = gpiochip_get_data(gc);
+	u8 val;
+	int ret;
+
+	ret = pmic->acpm->ops->pmic.read_reg(pmic->acpm, S2MPS28_ACPM_CHAN_ID,
+					     S2MPS28_BASE_GPIO,
+					     S2MPS28_GPIO_SET(offset),
+					     pmic->sid, &val);
+	if (ret)
+		return ret;
+
+	if (offset == 0 && (val & S2MPS28_GPIO_OEN))
+		return !!(val & S2MPS28_GPIO_OUT);
+
+	ret = pmic->acpm->ops->pmic.read_reg(pmic->acpm, S2MPS28_ACPM_CHAN_ID,
+					     S2MPS28_BASE_GPIO,
+					     S2MPS28_GPIO_STATUS1,
+					     pmic->sid, &val);
+	if (ret)
+		return ret;
+
+	return !!(val & BIT(offset));
+}
+
 static int s2mps28_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -175,29 +292,62 @@ static int s2mps28_probe(struct platform_device *pdev)
 	config.regmap = regmap;
 
 	regulators = of_get_child_by_name(dev->of_node, "regulators");
-	if (!regulators)
-		return dev_err_probe(dev, -EINVAL, "No regulators node\n");
+	if (regulators) {
+		/* Only the regulators described in the DT are registered. */
+		for (i = 0; i < chip->num_regulators; i++) {
+			const struct regulator_desc *desc = &chip->regulators[i];
+			struct regulator_dev *rdev;
+			struct device_node *np;
 
-	/* Only the regulators described in the DT are registered. */
-	for (i = 0; i < chip->num_regulators; i++) {
-		const struct regulator_desc *desc = &chip->regulators[i];
-		struct regulator_dev *rdev;
-		struct device_node *np;
+			np = of_get_child_by_name(regulators, desc->name);
+			if (!np)
+				continue;
+			of_node_put(np);
 
-		np = of_get_child_by_name(regulators, desc->name);
-		if (!np)
-			continue;
-		of_node_put(np);
-
-		rdev = devm_regulator_register(dev, desc, &config);
-		if (IS_ERR(rdev)) {
-			of_node_put(regulators);
-			return dev_err_probe(dev, PTR_ERR(rdev),
-					     "Failed to register %s\n", desc->name);
+			rdev = devm_regulator_register(dev, desc, &config);
+			if (IS_ERR(rdev)) {
+				of_node_put(regulators);
+				return dev_err_probe(dev, PTR_ERR(rdev),
+						     "Failed to register %s\n",
+						     desc->name);
+			}
 		}
+
+		of_node_put(regulators);
 	}
 
-	of_node_put(regulators);
+	if (of_property_read_bool(dev->of_node, "gpio-controller")) {
+		struct of_phandle_args args;
+
+		if (!of_parse_phandle_with_fixed_args(dev->of_node,
+						      "samsung,vgpio-syscon",
+						      2, 0, &args)) {
+			pmic->vgpio = syscon_node_to_regmap(args.np);
+			of_node_put(args.np);
+			if (IS_ERR(pmic->vgpio))
+				return dev_err_probe(dev, PTR_ERR(pmic->vgpio),
+						     "Failed to get vgpio syscon\n");
+			pmic->vgpio_off = args.args[0];
+			pmic->vgpio_idx = args.args[1];
+		}
+
+		pmic->gpio.label = dev_name(dev);
+		pmic->gpio.parent = dev;
+		pmic->gpio.owner = THIS_MODULE;
+		pmic->gpio.get_direction = s2mps28_gpio_get_direction;
+		pmic->gpio.direction_input = s2mps28_gpio_direction_input;
+		pmic->gpio.direction_output = s2mps28_gpio_direction_output;
+		pmic->gpio.get = s2mps28_gpio_get;
+		pmic->gpio.set = s2mps28_gpio_set;
+		pmic->gpio.base = -1;
+		pmic->gpio.ngpio = S2MPS28_GPIO_COUNT;
+		pmic->gpio.can_sleep = true;
+
+		ret = devm_gpiochip_add_data(dev, &pmic->gpio, pmic);
+		if (ret)
+			return dev_err_probe(dev, ret,
+					     "Failed to register GPIO chip\n");
+	}
 
 	return 0;
 }
