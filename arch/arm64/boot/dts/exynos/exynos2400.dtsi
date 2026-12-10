@@ -690,6 +690,24 @@
 		clock-output-names = "dout_cmu_peric1_ip1";
 	};
 
+	/*
+	 * CMU_HSI1 inputs from CMU_TOP. Placeholders until a CMU_TOP driver
+	 * exists.
+	 */
+	cmu_top_hsi1_noc: clock-cmu-top-hsi1-noc {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <400000000>;
+		clock-output-names = "dout_cmu_hsi1_noc";
+	};
+
+	cmu_top_hsi1_noc_pcie: clock-cmu-top-hsi1-noc-pcie {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <400000000>;
+		clock-output-names = "dout_cmu_hsi1_noc_pcie";
+	};
+
 	/* Placeholder for the CMU_APM clock of the mailboxes. */
 	apm_pclk: clock-apm-pclk {
 		compatible = "fixed-clock";
@@ -881,6 +899,14 @@
 			reg = <0x0 0x12860000 0x0 0x10000>;
 		};
 
+		pd_hsi1: power-domain@12862040 {
+			compatible = "samsung,exynos2400-pd";
+			reg = <0x0 0x12862040 0x0 0x20>;
+			samsung,tz-state-id = <0x18010204>;
+			#power-domain-cells = <0>;
+			label = "HSI1";
+		};
+
 		pinctrl_vts: pinctrl@13020000 {
 			compatible = "samsung,exynos2400-pinctrl";
 			reg = <0x0 0x13020000 0x0 0x1000>;
@@ -979,6 +1005,18 @@
 				snps,lpm-nyet-threshold = /bits/ 8 <0>;
 				snps,quirk-frame-length-adjustment = <0x20>;
 			};
+		};
+
+		cmu_hsi1: clock-controller@18000000 {
+			compatible = "samsung,exynos2400-cmu-hsi1";
+			reg = <0x0 0x18000000 0x0 0x8000>;
+			#clock-cells = <1>;
+
+			clocks = <&xtcxo>,
+				 <&cmu_top_hsi1_noc>,
+				 <&cmu_top_hsi1_noc_pcie>;
+			clock-names = "oscclk", "noc", "noc_pcie";
+			power-domains = <&pd_hsi1>;
 		};
 
 		cmu_peric1: clock-controller@11000000 {
