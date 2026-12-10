@@ -724,6 +724,20 @@
 			compatible = "samsung,s2mps27-pmic";
 
 			regulators {
+				s2mps27_buck_sr1: buck_sr1 {
+					regulator-name = "vdd_buck_sr1";
+					regulator-min-microvolt = <1750000>;
+					regulator-max-microvolt = <2000000>;
+					regulator-always-on;
+				};
+
+				s2mps27_buckb: buckb {
+					regulator-name = "vdd_buck_boost1";
+					regulator-min-microvolt = <3000000>;
+					regulator-max-microvolt = <3600000>;
+					regulator-always-on;
+				};
+
 				s2mps27_ldo9: ldo9 {
 					regulator-name = "vdd_ldo9";
 					regulator-min-microvolt = <3000000>;
