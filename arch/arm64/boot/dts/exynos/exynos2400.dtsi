@@ -827,7 +827,7 @@
 		compatible = "simple-bus";
 		#address-cells = <2>;
 		#size-cells = <2>;
-		ranges = <0x0 0x0 0x0 0x0 0x1 0x0>;
+		ranges = <0x0 0x0 0x0 0x0 0x2 0x0>;
 
 		esca_sram: sram@208f000 {
 			compatible = "mmio-sram";
@@ -847,6 +847,7 @@
 
 		gic: interrupt-controller@10200000 {
 			compatible = "arm,gic-v3";
+			#address-cells = <0>;
 			#interrupt-cells = <3>;
 			interrupt-controller;
 			reg = <0x0 0x10200000 0x0 0x10000>,
@@ -1191,6 +1192,69 @@
 			compatible = "samsung,exynos2400-pinctrl";
 			reg = <0x0 0x18030000 0x0 0x1000>;
 			interrupts = <GIC_SPI 409 IRQ_TYPE_LEVEL_HIGH>;
+			power-domains = <&pd_hsi1>;
+			status = "disabled";
+		};
+
+		sysreg_pcie: syscon@18020000 {
+			compatible = "samsung,exynos2400-pcie-sysreg", "syscon";
+			reg = <0x0 0x18020000 0x0 0x2000>;
+		};
+
+		pcie0_phy: phy@18100000 {
+			compatible = "samsung,exynos2400-pcie-phy";
+			reg = <0x0 0x18100000 0x0 0x40000>;
+			power-domains = <&pd_hsi1>;
+			samsung,ssc-syscon = <&pcie0_ssc>;
+			samsung,ctrl-syscon = <&pcie0_ctrl>;
+			#phy-cells = <0>;
+			status = "disabled";
+		};
+
+		pcie0_ssc: syscon@18140000 {
+			compatible = "samsung,exynos2400-pcie-ssc", "syscon";
+			reg = <0x0 0x18140000 0x0 0x3000>;
+		};
+
+		pcie0_ctrl: syscon@181b0000 {
+			compatible = "samsung,exynos2400-pcie-ctrl", "syscon";
+			reg = <0x0 0x181b0000 0x0 0x10000>;
+		};
+
+		pcie0: pcie@18400000 {
+			compatible = "samsung,exynos2400-pcie";
+			reg = <0x0 0x18400000 0x0 0x381000>,
+			      <0x1 0x01000000 0x0 0x2000>;
+			reg-names = "dbi", "config";
+			#address-cells = <3>;
+			#size-cells = <2>;
+			#interrupt-cells = <1>;
+			device_type = "pci";
+			bus-range = <0x00 0x01>;
+			ranges = <0x82000000 0x0 0x01000000 0x1 0x00000000 0x0 0x01000000>;
+			interrupts = <GIC_SPI 425 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "msi";
+			interrupt-map-mask = <0 0 0 7>;
+			interrupt-map = <0 0 0 1 &gic GIC_SPI 433 IRQ_TYPE_LEVEL_HIGH>,
+					<0 0 0 2 &gic GIC_SPI 433 IRQ_TYPE_LEVEL_HIGH>,
+					<0 0 0 3 &gic GIC_SPI 433 IRQ_TYPE_LEVEL_HIGH>,
+					<0 0 0 4 &gic GIC_SPI 433 IRQ_TYPE_LEVEL_HIGH>;
+			clocks = <&cmu_hsi1 CLK_MOUT_HSI1_NOC_USER>,
+				 <&cmu_hsi1 CLK_MOUT_HSI1_NOC_PCIE_USER>;
+			clock-names = "bus", "pcie";
+			assigned-clocks = <&cmu_hsi1 CLK_MOUT_HSI1_NOC_USER>,
+					  <&cmu_hsi1 CLK_MOUT_HSI1_NOC_PCIE_USER>;
+			assigned-clock-parents = <&cmu_top_hsi1_noc>,
+						 <&cmu_top_hsi1_noc_pcie>;
+			phys = <&pcie0_phy>;
+			phy-names = "pcie-phy";
+			power-domains = <&pd_hsi1>;
+			samsung,pmu-syscon = <&pmu_system_controller>;
+			samsung,sysreg-pcie = <&sysreg_pcie>;
+			samsung,ssc-syscon = <&pcie0_ssc>;
+			samsung,ctrl-syscon = <&pcie0_ctrl>;
+			num-lanes = <1>;
+			max-link-speed = <2>;
 			status = "disabled";
 		};
 	};
