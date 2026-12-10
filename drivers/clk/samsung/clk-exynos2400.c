@@ -19,6 +19,7 @@
 #define CLKS_NR_PERIC0			(CLK_DOUT_PERIC0_USI04 + 1)
 #define CLKS_NR_PERIC1			(CLK_GOUT_PERIC1_BT_UART_IPCLK + 1)
 #define CLKS_NR_HSI1			(CLK_MOUT_HSI1_NOC_PCIE_USER + 1)
+#define CLKS_NR_AUD			(CLK_GOUT_AUD_ABOX_BCLK_UAIF6 + 1)
 
 /* ---- CMU_PERIC0 --------------------------------------------------------- */
 
@@ -389,6 +390,184 @@ static const struct samsung_cmu_info hsi1_cmu_info __initconst = {
 	.clk_name		= "noc",
 };
 
+/* ---- CMU_AUD ------------------------------------------------------------ */
+
+/* Register Offset definitions for CMU_AUD (0x12000000) */
+#define PLL_CON0_MUX_CLKCMU_AUD_AUDIF0_USER			0x600
+#define PLL_CON0_MUX_CLKCMU_AUD_AUDIF1_USER			0x610
+#define PLL_CON0_MUX_CLKCMU_AUD_CPU_USER			0x620
+#define PLL_CON0_MUX_CLKCMU_AUD_NOC_USER			0x630
+
+#define CLK_CON_MUX_MUX_CLK_AUD_AUDIF				0x1000
+#define CLK_CON_MUX_MUX_CLK_AUD_CPU				0x1004
+#define CLK_CON_MUX_MUX_CLK_AUD_NOC				0x100c
+#define CLK_CON_MUX_MUX_CLK_AUD_UAIF0				0x1020
+#define CLK_CON_MUX_MUX_CLK_AUD_UAIF1				0x1024
+#define CLK_CON_MUX_MUX_CLK_AUD_UAIF2				0x1028
+#define CLK_CON_MUX_MUX_CLK_AUD_UAIF3				0x102c
+#define CLK_CON_MUX_MUX_CLK_AUD_UAIF4				0x1030
+#define CLK_CON_MUX_MUX_CLK_AUD_UAIF5				0x1034
+#define CLK_CON_MUX_MUX_CLK_AUD_UAIF6				0x1038
+
+#define CLK_CON_DIV_DIV_CLK_AUD_AUDIF				0x1804
+#define CLK_CON_DIV_DIV_CLK_AUD_CNT				0x1808
+#define CLK_CON_DIV_DIV_CLK_AUD_NOC				0x1820
+#define CLK_CON_DIV_DIV_CLK_AUD_UAIF0				0x1834
+#define CLK_CON_DIV_DIV_CLK_AUD_UAIF1				0x1838
+#define CLK_CON_DIV_DIV_CLK_AUD_UAIF2				0x183c
+#define CLK_CON_DIV_DIV_CLK_AUD_UAIF3				0x1840
+#define CLK_CON_DIV_DIV_CLK_AUD_UAIF4				0x1844
+#define CLK_CON_DIV_DIV_CLK_AUD_UAIF5				0x1848
+#define CLK_CON_DIV_DIV_CLK_AUD_UAIF6				0x184c
+
+#define CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_CNT	0x2004
+#define CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF0	0x2158
+#define CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF1	0x2164
+#define CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF2	0x2170
+#define CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF3	0x217c
+#define CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF4	0x2188
+#define CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF5	0x2194
+#define CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF6	0x21a0
+
+static const unsigned long aud_clk_regs[] __initconst = {
+	PLL_CON0_MUX_CLKCMU_AUD_AUDIF0_USER,
+	PLL_CON0_MUX_CLKCMU_AUD_AUDIF1_USER,
+	PLL_CON0_MUX_CLKCMU_AUD_CPU_USER,
+	PLL_CON0_MUX_CLKCMU_AUD_NOC_USER,
+	CLK_CON_MUX_MUX_CLK_AUD_AUDIF,
+	CLK_CON_MUX_MUX_CLK_AUD_CPU,
+	CLK_CON_MUX_MUX_CLK_AUD_NOC,
+	CLK_CON_MUX_MUX_CLK_AUD_UAIF0,
+	CLK_CON_MUX_MUX_CLK_AUD_UAIF1,
+	CLK_CON_MUX_MUX_CLK_AUD_UAIF2,
+	CLK_CON_MUX_MUX_CLK_AUD_UAIF3,
+	CLK_CON_MUX_MUX_CLK_AUD_UAIF4,
+	CLK_CON_MUX_MUX_CLK_AUD_UAIF5,
+	CLK_CON_MUX_MUX_CLK_AUD_UAIF6,
+	CLK_CON_DIV_DIV_CLK_AUD_AUDIF,
+	CLK_CON_DIV_DIV_CLK_AUD_CNT,
+	CLK_CON_DIV_DIV_CLK_AUD_NOC,
+	CLK_CON_DIV_DIV_CLK_AUD_UAIF0,
+	CLK_CON_DIV_DIV_CLK_AUD_UAIF1,
+	CLK_CON_DIV_DIV_CLK_AUD_UAIF2,
+	CLK_CON_DIV_DIV_CLK_AUD_UAIF3,
+	CLK_CON_DIV_DIV_CLK_AUD_UAIF4,
+	CLK_CON_DIV_DIV_CLK_AUD_UAIF5,
+	CLK_CON_DIV_DIV_CLK_AUD_UAIF6,
+	CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_CNT,
+	CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF0,
+	CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF1,
+	CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF2,
+	CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF3,
+	CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF4,
+	CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF5,
+	CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF6,
+};
+
+PNAME(mout_aud_audif0_user_p)	= { "oscclk", "dout_cmu_aud_audif0" };
+PNAME(mout_aud_audif1_user_p)	= { "oscclk", "dout_cmu_aud_audif1" };
+PNAME(mout_aud_cpu_user_p)	= { "oscclk", "dout_cmu_aud_cpu" };
+PNAME(mout_aud_noc_user_p)	= { "oscclk", "dout_cmu_aud_noc" };
+PNAME(mout_aud_audif_p)		= { "oscclk", "oscclk", "oscclk", "mout_aud_cpu_user" };
+PNAME(mout_aud_cpu_p)		= { "oscclk", "mout_aud_cpu_user" };
+PNAME(mout_aud_noc_p)		= { "oscclk", "mout_aud_noc_user", "mout_aud_cpu_user" };
+PNAME(mout_aud_uaif_p)		= { "oscclk", "mout_aud_audif0_user",
+				    "mout_aud_audif1_user", "dout_aud_audif" };
+
+static const struct samsung_mux_clock aud_mux_clks[] __initconst = {
+	MUX(CLK_MOUT_AUD_AUDIF0_USER, "mout_aud_audif0_user",
+	    mout_aud_audif0_user_p, PLL_CON0_MUX_CLKCMU_AUD_AUDIF0_USER, 4, 1),
+	MUX(CLK_MOUT_AUD_AUDIF1_USER, "mout_aud_audif1_user",
+	    mout_aud_audif1_user_p, PLL_CON0_MUX_CLKCMU_AUD_AUDIF1_USER, 4, 1),
+	MUX(CLK_MOUT_AUD_CPU_USER, "mout_aud_cpu_user",
+	    mout_aud_cpu_user_p, PLL_CON0_MUX_CLKCMU_AUD_CPU_USER, 4, 1),
+	MUX(CLK_MOUT_AUD_NOC_USER, "mout_aud_noc_user",
+	    mout_aud_noc_user_p, PLL_CON0_MUX_CLKCMU_AUD_NOC_USER, 4, 1),
+	MUX(CLK_MOUT_AUD_AUDIF, "mout_aud_audif", mout_aud_audif_p,
+	    CLK_CON_MUX_MUX_CLK_AUD_AUDIF, 0, 1),
+	MUX(CLK_MOUT_AUD_CPU, "mout_aud_cpu", mout_aud_cpu_p,
+	    CLK_CON_MUX_MUX_CLK_AUD_CPU, 0, 2),
+	MUX(CLK_MOUT_AUD_NOC, "mout_aud_noc", mout_aud_noc_p,
+	    CLK_CON_MUX_MUX_CLK_AUD_NOC, 0, 2),
+	MUX(CLK_MOUT_AUD_UAIF0, "mout_aud_uaif0", mout_aud_uaif_p,
+	    CLK_CON_MUX_MUX_CLK_AUD_UAIF0, 0, 3),
+	MUX(CLK_MOUT_AUD_UAIF1, "mout_aud_uaif1", mout_aud_uaif_p,
+	    CLK_CON_MUX_MUX_CLK_AUD_UAIF1, 0, 3),
+	MUX(CLK_MOUT_AUD_UAIF2, "mout_aud_uaif2", mout_aud_uaif_p,
+	    CLK_CON_MUX_MUX_CLK_AUD_UAIF2, 0, 3),
+	MUX(CLK_MOUT_AUD_UAIF3, "mout_aud_uaif3", mout_aud_uaif_p,
+	    CLK_CON_MUX_MUX_CLK_AUD_UAIF3, 0, 3),
+	MUX(CLK_MOUT_AUD_UAIF4, "mout_aud_uaif4", mout_aud_uaif_p,
+	    CLK_CON_MUX_MUX_CLK_AUD_UAIF4, 0, 2),
+	MUX(CLK_MOUT_AUD_UAIF5, "mout_aud_uaif5", mout_aud_uaif_p,
+	    CLK_CON_MUX_MUX_CLK_AUD_UAIF5, 0, 2),
+	MUX(CLK_MOUT_AUD_UAIF6, "mout_aud_uaif6", mout_aud_uaif_p,
+	    CLK_CON_MUX_MUX_CLK_AUD_UAIF6, 0, 3),
+};
+
+static const struct samsung_div_clock aud_div_clks[] __initconst = {
+	DIV(CLK_DOUT_AUD_AUDIF, "dout_aud_audif", "mout_aud_audif",
+	    CLK_CON_DIV_DIV_CLK_AUD_AUDIF, 0, 9),
+	DIV(CLK_DOUT_AUD_CNT, "dout_aud_cnt", "oscclk",
+	    CLK_CON_DIV_DIV_CLK_AUD_CNT, 0, 4),
+	DIV(CLK_DOUT_AUD_NOC, "dout_aud_noc", "mout_aud_noc",
+	    CLK_CON_DIV_DIV_CLK_AUD_NOC, 0, 4),
+	DIV(CLK_DOUT_AUD_UAIF0, "dout_aud_uaif0", "mout_aud_uaif0",
+	    CLK_CON_DIV_DIV_CLK_AUD_UAIF0, 0, 9),
+	DIV(CLK_DOUT_AUD_UAIF1, "dout_aud_uaif1", "mout_aud_uaif1",
+	    CLK_CON_DIV_DIV_CLK_AUD_UAIF1, 0, 9),
+	DIV(CLK_DOUT_AUD_UAIF2, "dout_aud_uaif2", "mout_aud_uaif2",
+	    CLK_CON_DIV_DIV_CLK_AUD_UAIF2, 0, 9),
+	DIV(CLK_DOUT_AUD_UAIF3, "dout_aud_uaif3", "mout_aud_uaif3",
+	    CLK_CON_DIV_DIV_CLK_AUD_UAIF3, 0, 9),
+	DIV(CLK_DOUT_AUD_UAIF4, "dout_aud_uaif4", "mout_aud_uaif4",
+	    CLK_CON_DIV_DIV_CLK_AUD_UAIF4, 0, 9),
+	DIV(CLK_DOUT_AUD_UAIF5, "dout_aud_uaif5", "mout_aud_uaif5",
+	    CLK_CON_DIV_DIV_CLK_AUD_UAIF5, 0, 9),
+	DIV(CLK_DOUT_AUD_UAIF6, "dout_aud_uaif6", "mout_aud_uaif6",
+	    CLK_CON_DIV_DIV_CLK_AUD_UAIF6, 0, 9),
+};
+
+static const struct samsung_gate_clock aud_gate_clks[] __initconst = {
+	GATE(CLK_GOUT_AUD_ABOX_BCLK_CNT, "gout_aud_abox_bclk_cnt", "dout_aud_cnt",
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_CNT, 28,
+	     CLK_SET_RATE_PARENT, 0),
+	GATE(CLK_GOUT_AUD_ABOX_BCLK_UAIF0, "gout_aud_abox_bclk_uaif0", "dout_aud_uaif0",
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF0, 28,
+	     CLK_SET_RATE_PARENT, 0),
+	GATE(CLK_GOUT_AUD_ABOX_BCLK_UAIF1, "gout_aud_abox_bclk_uaif1", "dout_aud_uaif1",
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF1, 28,
+	     CLK_SET_RATE_PARENT, 0),
+	GATE(CLK_GOUT_AUD_ABOX_BCLK_UAIF2, "gout_aud_abox_bclk_uaif2", "dout_aud_uaif2",
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF2, 28,
+	     CLK_SET_RATE_PARENT, 0),
+	GATE(CLK_GOUT_AUD_ABOX_BCLK_UAIF3, "gout_aud_abox_bclk_uaif3", "dout_aud_uaif3",
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF3, 28,
+	     CLK_SET_RATE_PARENT, 0),
+	GATE(CLK_GOUT_AUD_ABOX_BCLK_UAIF4, "gout_aud_abox_bclk_uaif4", "dout_aud_uaif4",
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF4, 28,
+	     CLK_SET_RATE_PARENT, 0),
+	GATE(CLK_GOUT_AUD_ABOX_BCLK_UAIF5, "gout_aud_abox_bclk_uaif5", "dout_aud_uaif5",
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF5, 28,
+	     CLK_SET_RATE_PARENT, 0),
+	GATE(CLK_GOUT_AUD_ABOX_BCLK_UAIF6, "gout_aud_abox_bclk_uaif6", "dout_aud_uaif6",
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF6, 28,
+	     CLK_SET_RATE_PARENT, 0),
+};
+
+static const struct samsung_cmu_info aud_cmu_info __initconst = {
+	.mux_clks		= aud_mux_clks,
+	.nr_mux_clks		= ARRAY_SIZE(aud_mux_clks),
+	.div_clks		= aud_div_clks,
+	.nr_div_clks		= ARRAY_SIZE(aud_div_clks),
+	.gate_clks		= aud_gate_clks,
+	.nr_gate_clks		= ARRAY_SIZE(aud_gate_clks),
+	.nr_clk_ids		= CLKS_NR_AUD,
+	.clk_regs		= aud_clk_regs,
+	.nr_clk_regs		= ARRAY_SIZE(aud_clk_regs),
+	.clk_name		= "noc",
+};
+
 static int __init exynos2400_cmu_probe(struct platform_device *pdev)
 {
 	const struct samsung_cmu_info *info;
@@ -407,6 +586,9 @@ static const struct of_device_id exynos2400_cmu_of_match[] = {
 	}, {
 		.compatible = "samsung,exynos2400-cmu-peric1",
 		.data = &peric1_cmu_info,
+	}, {
+		.compatible = "samsung,exynos2400-cmu-aud",
+		.data = &aud_cmu_info,
 	}, {
 		.compatible = "samsung,exynos2400-cmu-hsi1",
 		.data = &hsi1_cmu_info,
