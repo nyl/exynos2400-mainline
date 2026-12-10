@@ -16,6 +16,7 @@ struct rproc;
 enum abox_ipc_id {
 	ABOX_IPC_RECEIVED,
 	ABOX_IPC_SYSTEM,
+	ABOX_IPC_PCMPLAYBACK,
 };
 
 /* Types of the system messages. */
@@ -30,6 +31,17 @@ enum abox_system_msg {
 	ABOX_SYSTEM_REPORT_FAULT = 0xfa,
 };
 
+/* Types of the PCM playback/capture messages. */
+enum abox_pcm_msg {
+	ABOX_PCM_OPEN = 11,
+	ABOX_PCM_CLOSE = 12,
+	ABOX_PCM_HW_PARAMS = 14,
+	ABOX_PCM_PREPARE = 16,
+	ABOX_PCM_TRIGGER = 17,
+	ABOX_PCM_POINTER = 18,
+	ABOX_PCM_CONFIG = 20,
+};
+
 #define ABOX_IPC_BUNDLE_SIZE	740
 
 struct abox_ipc_system_msg {
@@ -40,17 +52,29 @@ struct abox_ipc_system_msg {
 	u8 bundle[ABOX_IPC_BUNDLE_SIZE];
 };
 
+struct abox_ipc_pcm_msg {
+	u32 msgtype;
+	u32 pcm_id;
+	u32 param1;
+	u32 param2;
+	u32 param3;
+	u32 param4;
+	u8 reserved[ABOX_IPC_BUNDLE_SIZE - 8];
+};
+
 /**
  * struct abox_ipc_msg - message of the firmware
  * @ipcid: one of enum abox_ipc_id
  * @task_id: task the message is for, 0 for the system messages
  * @system: body of a system message
+ * @pcm: body of a PCM message
  */
 struct abox_ipc_msg {
 	u32 ipcid;
 	u32 task_id;
 	union {
 		struct abox_ipc_system_msg system;
+		struct abox_ipc_pcm_msg pcm;
 	};
 };
 
@@ -60,5 +84,6 @@ int abox_ipc_send(struct rproc *rproc, const struct abox_ipc_msg *msg, size_t si
 int abox_ipc_register_handler(struct rproc *rproc, u32 ipcid, abox_ipc_handler_t handler,
 			      void *priv);
 void abox_ipc_unregister_handler(struct rproc *rproc, u32 ipcid, abox_ipc_handler_t handler);
+void __iomem *abox_get_dram_buf(struct rproc *rproc, u32 *iova, size_t *size);
 
 #endif /* __LINUX_REMOTEPROC_EXYNOS_ABOX_H */

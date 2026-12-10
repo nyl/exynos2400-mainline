@@ -211,6 +211,11 @@ int abox_ipc_send(struct rproc *rproc, const struct abox_ipc_msg *msg, size_t si
 		cmd.arg[0] = msg->system.param1;
 		cmd.arg[1] = msg->system.param2;
 		cmd.arg[2] = msg->system.param3;
+	} else if (msg->ipcid == ABOX_IPC_PCMPLAYBACK) {
+		cmd.cmd = msg->pcm.msgtype;
+		cmd.arg[0] = msg->pcm.param1;
+		cmd.arg[1] = msg->pcm.param2;
+		cmd.arg[2] = msg->pcm.param3;
 	}
 	cmd.data_idx = didx_e;
 	cmd.time_put = ktime_get_ns();
@@ -279,6 +284,28 @@ void abox_ipc_unregister_handler(struct rproc *rproc, u32 ipcid,
 	spin_unlock_irqrestore(&abox->cb_lock, flags);
 }
 EXPORT_SYMBOL_GPL(abox_ipc_unregister_handler);
+
+#define ABOX_PCM_BUF_OFF	0x800000
+#define ABOX_PCM_BUF_SIZE	SZ_1M
+
+void __iomem *abox_get_dram_buf(struct rproc *rproc, u32 *iova, size_t *size)
+{
+	struct exynos_abox *abox;
+
+	if (!rproc)
+		return NULL;
+	abox = rproc->priv;
+	if (!abox || !abox->dram)
+		return NULL;
+
+	if (iova)
+		*iova = ABOX_IOVA_DRAM + ABOX_PCM_BUF_OFF;
+	if (size)
+		*size = ABOX_PCM_BUF_SIZE;
+
+	return abox->dram + ABOX_PCM_BUF_OFF;
+}
+EXPORT_SYMBOL_GPL(abox_get_dram_buf);
 
 static int abox_send_system_msg(struct exynos_abox *abox, enum abox_system_msg type,
 				s32 p1, s32 p2, s32 p3, u64 b0, u64 b1)
