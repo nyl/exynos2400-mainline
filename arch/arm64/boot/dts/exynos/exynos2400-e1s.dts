@@ -16,6 +16,15 @@
 	compatible = "samsung,e1s", "samsung,exynos2400";
 	chassis-type = "handset";
 
+	/* Battery rail, that supplies the audio amplifiers. */
+	vreg_vbat: regulator-vbat {
+		compatible = "regulator-fixed";
+		regulator-name = "VBAT";
+		regulator-min-microvolt = <4200000>;
+		regulator-max-microvolt = <4200000>;
+		regulator-always-on;
+	};
+
 	/* USB PHY supplies, already enabled by sboot; placeholders until the PMIC is described. */
 	vreg_usb_vdd: regulator-usb-vdd {
 		compatible = "regulator-fixed";
@@ -270,6 +279,36 @@
 &hsi2c_9 {
 	status = "okay";
 	clock-frequency = <400000>;
+	pinctrl-0 = <&hsi2c9_bus>, <&amp_int>;
+	pinctrl-names = "default";
+
+	/* Bottom speaker */
+	amplifier@40 {
+		compatible = "cirrus,cs35l43";
+		reg = <0x40>;
+		interrupts-extended = <&gpa1 4 IRQ_TYPE_LEVEL_LOW>;
+		reset-gpios = <&gpc6 0 GPIO_ACTIVE_LOW>;
+		VA-supply = <&s2mps27_ldo5>;
+		VP-supply = <&vreg_vbat>;
+		#sound-dai-cells = <0>;
+		sound-name-prefix = "Bottom";
+		cirrus,boost-peak-milliamp = <4000>;
+		cirrus,asp-sdout-hiz-ctrl = <3>;
+	};
+
+	/* Receiver */
+	amplifier@41 {
+		compatible = "cirrus,cs35l43";
+		reg = <0x41>;
+		interrupts-extended = <&gpa1 4 IRQ_TYPE_LEVEL_LOW>;
+		reset-gpios = <&gpc6 1 GPIO_ACTIVE_LOW>;
+		VA-supply = <&s2mps27_ldo5>;
+		VP-supply = <&vreg_vbat>;
+		#sound-dai-cells = <0>;
+		sound-name-prefix = "Receiver";
+		cirrus,boost-peak-milliamp = <4100>;
+		cirrus,asp-sdout-hiz-ctrl = <3>;
+	};
 };
 
 &usi_hsi2c_16 {
