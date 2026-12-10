@@ -69,12 +69,30 @@ properties:
       compatible:
         const: samsung,s2mpg11-pmic
 
+  "#address-cells":
+    const: 1
+
+  "#size-cells":
+    const: 0
+
   shmem:
     description:
       List of phandle pointing to the shared memory (SHM) area. The memory
       contains channels configuration data and the TX/RX ring buffers that
       are used for passing messages to/from the ACPM firmware.
     maxItems: 1
+
+patternProperties:
+  "^pmic@[0-9a-f]+$":
+    description: Child node describing a sub PMIC, by its SPMI slave ID.
+    type: object
+    additionalProperties: true
+
+    properties:
+      compatible:
+        enum:
+          - samsung,s2mpm07-pmic
+          - samsung,s2mps28-pmic
 
 required:
   - compatible

@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: GPL-2.0-only OR BSD-2-Clause
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/regulator/samsung,s2mps28-pmic.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Samsung S2MPS28 and S2MPM07 sub Power Management ICs
+
+maintainers:
+  - Nitescu Ion Laurentiu <me@nyl.ro>
+
+description:
+  The Samsung S2MPS28 and S2MPM07 are the sub PMICs of the Exynos2400. They are
+  reached through the ACPM firmware, over SPMI, so the nodes are children of
+  the ACPM IPC node and are addressed by their SPMI slave ID.
+
+properties:
+  compatible:
+    enum:
+      - samsung,s2mps28-pmic
+      - samsung,s2mpm07-pmic
+
+  reg:
+    maxItems: 1
+    description: SPMI slave ID of the PMIC.
+
+  regulators:
+    type: object
+    description: List of child nodes that specify the regulators.
+    additionalProperties: false
+
+    patternProperties:
+      "^(buck_sr1|buck1)$":
+        type: object
+        $ref: regulator.yaml#
+        unevaluatedProperties: false
+        description:
+          Node of a buck converter, 0.3 V to 1.89375 V in steps of 6.25 mV.
+
+required:
+  - compatible
+  - reg
+  - regulators
+
+additionalProperties: false
+
+examples:
+  - |
+    power-management {
+        compatible = "samsung,exynos2400-acpm-ipc";
+        mboxes = <&ap2apm_mailbox>;
+        shmem = <&apm_sram>;
+        #address-cells = <1>;
+        #size-cells = <0>;
+
+        pmic@b {
+            compatible = "samsung,s2mps28-pmic";
+            reg = <0xb>;
+
+            regulators {
+                buck_sr1 {
+                    regulator-name = "vdd_buck_sr1s4";
+                    regulator-min-microvolt = <1350000>;
+                    regulator-max-microvolt = <1350000>;
+                };
+            };
+        };
+    };
