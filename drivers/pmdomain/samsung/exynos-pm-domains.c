@@ -9,6 +9,7 @@
 // conjunction with runtime-pm. Support for both device-tree and non-device-tree
 // based power domain support is included.
 
+#include <linux/arm-smccc.h>
 #include <linux/io.h>
 #include <linux/err.h>
 #include <linux/platform_device.h>
@@ -18,6 +19,12 @@
 #include <linux/of.h>
 #include <linux/of_address.h>
 #include <linux/pm_runtime.h>
+
+/* The secure monitor saves and restores the TrustZone state of a domain. */
+#define EXYNOS_SMC_PD_ONOFF		0x82000410
+#define EXYNOS_SMC_PD_DOWN		0
+#define EXYNOS_SMC_PD_WAKEUP		1
+#define EXYNOS_SMC_PD_TZPC_GROUP	2
 
 struct exynos_pm_domain_config {
 	/* Value for LOCAL_PWR_CFG and STATUS fields for each domain */
@@ -31,7 +38,19 @@ struct exynos_pm_domain {
 	void __iomem *base;
 	struct generic_pm_domain pd;
 	u32 local_pwr_cfg;
+	u32 tz_id;
 };
+
+static int exynos_pd_tz_call(struct exynos_pm_domain *pd, bool power_on)
+{
+	struct arm_smccc_res res;
+
+	arm_smccc_smc(EXYNOS_SMC_PD_ONOFF,
+		      power_on ? EXYNOS_SMC_PD_WAKEUP : EXYNOS_SMC_PD_DOWN,
+		      pd->tz_id, EXYNOS_SMC_PD_TZPC_GROUP, 0, 0, 0, 0, &res);
+
+	return res.a0 ? -EIO : 0;
+}
 
 static int exynos_pd_power(struct generic_pm_domain *domain, bool power_on)
 {
@@ -39,9 +58,16 @@ static int exynos_pd_power(struct generic_pm_domain *domain, bool power_on)
 	void __iomem *base;
 	u32 timeout, pwr;
 	char *op;
+	int ret;
 
 	pd = container_of(domain, struct exynos_pm_domain, pd);
 	base = pd->base;
+
+	if (pd->tz_id && !power_on) {
+		ret = exynos_pd_tz_call(pd, false);
+		if (ret)
+			return ret;
+	}
 
 	pwr = power_on ? pd->local_pwr_cfg : 0;
 	writel_relaxed(pwr, base);
@@ -59,6 +85,9 @@ static int exynos_pd_power(struct generic_pm_domain *domain, bool power_on)
 		cpu_relax();
 		usleep_range(80, 100);
 	}
+
+	if (pd->tz_id && power_on)
+		return exynos_pd_tz_call(pd, true);
 
 	return 0;
 }
@@ -81,6 +110,10 @@ static const struct exynos_pm_domain_config exynos5433_cfg = {
 	.local_pwr_cfg		= 0xf,
 };
 
+static const struct exynos_pm_domain_config exynos2400_cfg = {
+	.local_pwr_cfg		= 0x1,
+};
+
 static const struct of_device_id exynos_pm_domain_of_match[] = {
 	{
 		.compatible = "samsung,exynos4210-pd",
@@ -88,6 +121,9 @@ static const struct of_device_id exynos_pm_domain_of_match[] = {
 	}, {
 		.compatible = "samsung,exynos5433-pd",
 		.data = &exynos5433_cfg,
+	}, {
+		.compatible = "samsung,exynos2400-pd",
+		.data = &exynos2400_cfg,
 	},
 	{ },
 };
@@ -127,6 +163,7 @@ static int exynos_pd_probe(struct platform_device *pdev)
 	pd->pd.power_off = exynos_pd_power_off;
 	pd->pd.power_on = exynos_pd_power_on;
 	pd->local_pwr_cfg = pm_domain_cfg->local_pwr_cfg;
+	of_property_read_u32(np, "samsung,tz-state-id", &pd->tz_id);
 
 	/*
 	 * Some Samsung platforms with bootloaders turning on the splash-screen
