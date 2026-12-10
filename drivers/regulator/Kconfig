@@ -1513,9 +1513,9 @@ config REGULATOR_S2MPS27
 	depends on EXYNOS_ACPM_PROTOCOL || COMPILE_TEST
 	select REGMAP
 	help
-	  This driver supports the LDO regulators of the Samsung S2MPS27
-	  PMIC, found on the Exynos2400, which the ACPM firmware gives
-	  access to.
+	  This driver supports the LDO and buck regulators of the Samsung
+	  S2MPS27 PMIC, found on the Exynos2400, which the ACPM firmware
+	  gives access to.
 
 config REGULATOR_SC2730
 	tristate "Spreadtrum SC2730 power regulator driver"

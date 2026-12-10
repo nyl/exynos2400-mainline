@@ -24,6 +24,15 @@ properties:
     additionalProperties: false
 
     patternProperties:
+      "^(buck_sr1|buckb)$":
+        type: object
+        $ref: regulator.yaml#
+        unevaluatedProperties: false
+        description:
+          Node of the buck converter, 0.7 V to 2.29375 V in steps of 6.25 mV,
+          or of the buck-boost converter, 2.6 V to 4.1875 V in steps of
+          12.5 mV.
+
       "^ldo([1-9]|1[0-8])$":
         type: object
         $ref: regulator.yaml#

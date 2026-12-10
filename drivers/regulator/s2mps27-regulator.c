@@ -22,11 +22,22 @@
 /* The regulators are in the PM1 block. */
 #define S2MPS27_BASE_PM1		0x05
 
+#define S2MPS27_REG_BUCK_SR1_CTRL	0x21
+#define S2MPS27_REG_BUCK_SR1_OUT1	0x22
+#define S2MPS27_REG_BB_CTRL		0x26
+#define S2MPS27_REG_BB_OUT1		0x27
 #define S2MPS27_REG_LDO_CTRL(n)		(0x2b + (n))
+#define S2MPS27_BUCK_VSEL_MASK		GENMASK(7, 0)
+#define S2MPS27_BB_VSEL_MASK		GENMASK(6, 0)
 #define S2MPS27_LDO_VSEL_MASK		GENMASK(5, 0)
 #define S2MPS27_ENABLE_MASK		GENMASK(7, 6)
 #define S2MPS27_ENABLE_ON		(0x3 << 6)
-#define S2MPS27_LDO_ENABLE_TIME_US	120
+#define S2MPS27_ENABLE_TIME_US		120
+
+#define S2MPS27_BUCK_MIN_UV		700000
+#define S2MPS27_BUCK_STEP_UV		6250
+#define S2MPS27_BB_MIN_UV		2600000
+#define S2MPS27_BB_STEP_UV		12500
 
 /* LDOs fall in three groups, with different ranges. */
 #define S2MPS27_LDO_G1_MIN_UV		1500000
@@ -113,10 +124,34 @@ static const struct regulator_ops s2mps27_ldo_ops = {
 		.enable_reg = S2MPS27_REG_LDO_CTRL(_n),			\
 		.enable_mask = S2MPS27_ENABLE_MASK,			\
 		.enable_val = S2MPS27_ENABLE_ON,			\
-		.enable_time = S2MPS27_LDO_ENABLE_TIME_US,		\
+		.enable_time = S2MPS27_ENABLE_TIME_US,		\
+	}
+
+#define S2MPS27_BUCK(_name, _id, _prefix, _vsel_mask, _min, _step)	\
+	{								\
+		.name = _name,						\
+		.of_match = of_match_ptr(_name),			\
+		.regulators_node = of_match_ptr("regulators"),		\
+		.id = _id,						\
+		.ops = &s2mps27_ldo_ops,				\
+		.type = REGULATOR_VOLTAGE,				\
+		.owner = THIS_MODULE,					\
+		.min_uV = _min,						\
+		.uV_step = _step,					\
+		.n_voltages = (_vsel_mask) + 1,				\
+		.vsel_reg = S2MPS27_REG_##_prefix##_OUT1,		\
+		.vsel_mask = _vsel_mask,				\
+		.enable_reg = S2MPS27_REG_##_prefix##_CTRL,		\
+		.enable_mask = S2MPS27_ENABLE_MASK,			\
+		.enable_val = S2MPS27_ENABLE_ON,			\
+		.enable_time = S2MPS27_ENABLE_TIME_US,			\
 	}
 
 static const struct regulator_desc s2mps27_regulators[] = {
+	S2MPS27_BUCK("buck_sr1", 100, BUCK_SR1, S2MPS27_BUCK_VSEL_MASK,
+		     S2MPS27_BUCK_MIN_UV, S2MPS27_BUCK_STEP_UV),
+	S2MPS27_BUCK("buckb", 101, BB, S2MPS27_BB_VSEL_MASK,
+		     S2MPS27_BB_MIN_UV, S2MPS27_BB_STEP_UV),
 	S2MPS27_LDO(1, 1),
 	S2MPS27_LDO(2, 1),
 	S2MPS27_LDO(3, 1),
