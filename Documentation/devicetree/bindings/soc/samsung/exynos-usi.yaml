@@ -111,10 +111,22 @@ required:
   - ranges
   - "#address-cells"
   - "#size-cells"
-  - samsung,sysreg
   - samsung,mode
 
 allOf:
+  - if:
+      not:
+        properties:
+          compatible:
+            contains:
+              const: samsung,exynos2400-usi
+          samsung,mode:
+            const: 1
+        required:
+          - samsung,mode
+    then:
+      required:
+        - samsung,sysreg
   - if:
       properties:
         compatible:
