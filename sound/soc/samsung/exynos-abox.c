@@ -241,8 +241,20 @@ static snd_pcm_uframes_t abox_pcm_pointer(struct snd_soc_component *component,
 {
 	struct exynos_abox_audio *priv =
 		snd_soc_component_get_drvdata(component);
+	u32 ptr = priv->hw_ptr;
 
-	return bytes_to_frames(substream->runtime, priv->hw_ptr);
+	/*
+	 * The DSP reports its pointer once per period only. The RDMA status
+	 * register holds the current read address (IOVA >> 4) while running.
+	 */
+	if (priv->rdma_base && (readl(priv->rdma_base + 0x30) & BIT(31))) {
+		u64 cur = (u64)(readl(priv->rdma_base + 0x38) & GENMASK(30, 0)) << 4;
+
+		if (cur >= priv->buf_iova && cur - priv->buf_iova < priv->buf_size)
+			ptr = cur - priv->buf_iova;
+	}
+
+	return bytes_to_frames(substream->runtime, ptr);
 }
 
 static int abox_pcm_mmap(struct snd_soc_component *component,
