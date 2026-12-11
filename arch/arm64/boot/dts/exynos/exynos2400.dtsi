@@ -734,6 +734,24 @@
 	};
 
 	/*
+	 * CMU_G3D and CMU_G3DCORE inputs from CMU_TOP. Placeholders until a
+	 * CMU_TOP driver exists, the rates are not read from the hardware.
+	 */
+	cmu_top_g3d_switch: clock-cmu-top-g3d-switch {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <800000000>;
+		clock-output-names = "dout_cmu_g3dcore_switch";
+	};
+
+	cmu_top_g3d_nocp: clock-cmu-top-g3d-nocp {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <400000000>;
+		clock-output-names = "dout_cmu_g3d_nocp";
+	};
+
+	/*
 	 * CMU_AUD inputs from CMU_TOP. Placeholders until a CMU_TOP driver
 	 * exists.
 	 */
@@ -1122,6 +1140,25 @@
 				snps,lpm-nyet-threshold = /bits/ 8 <0>;
 				snps,quirk-frame-length-adjustment = <0x20>;
 			};
+		};
+
+		cmu_g3d: clock-controller@22020000 {
+			compatible = "samsung,exynos2400-cmu-g3d";
+			reg = <0x0 0x22020000 0x0 0x8000>;
+			#clock-cells = <1>;
+
+			clocks = <&xtcxo>, <&cmu_top_g3d_nocp>;
+			clock-names = "oscclk", "nocp";
+		};
+
+		cmu_g3dcore: clock-controller@22030000 {
+			compatible = "samsung,exynos2400-cmu-g3dcore";
+			reg = <0x0 0x22030000 0x0 0x8000>;
+			#clock-cells = <1>;
+
+			clocks = <&xtcxo>, <&cmu_top_g3d_switch>;
+			clock-names = "oscclk", "switch";
+			power-domains = <&pd_g3dcore>;
 		};
 
 		cmu_hsi1: clock-controller@18000000 {
