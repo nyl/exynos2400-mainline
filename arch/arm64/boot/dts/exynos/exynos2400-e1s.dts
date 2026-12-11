@@ -559,7 +559,19 @@
 	status = "okay";
 };
 
+&pinctrl_chubvts {
+	status = "okay";
+
+	aud_i2s3_bus: aud-i2s3-bus {
+		samsung,pins = "gpb5-0", "gpb5-1", "gpb5-2", "gpb5-3";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_2>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+	};
+};
+
 &abox_uaif3 {
+	pinctrl-0 = <&aud_i2s3_bus>;
+	pinctrl-names = "default";
 	status = "okay";
 };
 

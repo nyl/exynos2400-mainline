@@ -471,7 +471,7 @@ PNAME(mout_aud_noc_user_p)	= { "oscclk", "dout_cmu_aud_noc" };
 PNAME(mout_aud_audif_p)		= { "oscclk", "oscclk", "oscclk", "mout_aud_cpu_user" };
 PNAME(mout_aud_cpu_p)		= { "oscclk", "mout_aud_cpu_user" };
 PNAME(mout_aud_noc_p)		= { "oscclk", "mout_aud_noc_user", "mout_aud_cpu_user" };
-PNAME(mout_aud_uaif_p)		= { "oscclk", "mout_aud_audif0_user",
+PNAME(mout_aud_uaif_p)		= { "xtcxo", "mout_aud_audif0_user",
 				    "mout_aud_audif1_user", "dout_aud_audif" };
 
 static const struct samsung_mux_clock aud_mux_clks[] __initconst = {
@@ -508,7 +508,7 @@ static const struct samsung_mux_clock aud_mux_clks[] __initconst = {
 static const struct samsung_div_clock aud_div_clks[] __initconst = {
 	DIV(CLK_DOUT_AUD_AUDIF, "dout_aud_audif", "mout_aud_audif",
 	    CLK_CON_DIV_DIV_CLK_AUD_AUDIF, 0, 9),
-	DIV(CLK_DOUT_AUD_CNT, "dout_aud_cnt", "oscclk",
+	DIV(CLK_DOUT_AUD_CNT, "dout_aud_cnt", "xtcxo",
 	    CLK_CON_DIV_DIV_CLK_AUD_CNT, 0, 4),
 	DIV(CLK_DOUT_AUD_NOC, "dout_aud_noc", "mout_aud_noc",
 	    CLK_CON_DIV_DIV_CLK_AUD_NOC, 0, 4),
@@ -530,28 +530,28 @@ static const struct samsung_div_clock aud_div_clks[] __initconst = {
 
 static const struct samsung_gate_clock aud_gate_clks[] __initconst = {
 	GATE(CLK_GOUT_AUD_ABOX_BCLK_CNT, "gout_aud_abox_bclk_cnt", "dout_aud_cnt",
-	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_CNT, 28,
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_CNT, 21,
 	     CLK_SET_RATE_PARENT, 0),
 	GATE(CLK_GOUT_AUD_ABOX_BCLK_UAIF0, "gout_aud_abox_bclk_uaif0", "dout_aud_uaif0",
-	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF0, 28,
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF0, 21,
 	     CLK_SET_RATE_PARENT, 0),
 	GATE(CLK_GOUT_AUD_ABOX_BCLK_UAIF1, "gout_aud_abox_bclk_uaif1", "dout_aud_uaif1",
-	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF1, 28,
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF1, 21,
 	     CLK_SET_RATE_PARENT, 0),
 	GATE(CLK_GOUT_AUD_ABOX_BCLK_UAIF2, "gout_aud_abox_bclk_uaif2", "dout_aud_uaif2",
-	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF2, 28,
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF2, 21,
 	     CLK_SET_RATE_PARENT, 0),
 	GATE(CLK_GOUT_AUD_ABOX_BCLK_UAIF3, "gout_aud_abox_bclk_uaif3", "dout_aud_uaif3",
-	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF3, 28,
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF3, 21,
 	     CLK_SET_RATE_PARENT, 0),
 	GATE(CLK_GOUT_AUD_ABOX_BCLK_UAIF4, "gout_aud_abox_bclk_uaif4", "dout_aud_uaif4",
-	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF4, 28,
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF4, 21,
 	     CLK_SET_RATE_PARENT, 0),
 	GATE(CLK_GOUT_AUD_ABOX_BCLK_UAIF5, "gout_aud_abox_bclk_uaif5", "dout_aud_uaif5",
-	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF5, 28,
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF5, 21,
 	     CLK_SET_RATE_PARENT, 0),
 	GATE(CLK_GOUT_AUD_ABOX_BCLK_UAIF6, "gout_aud_abox_bclk_uaif6", "dout_aud_uaif6",
-	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF6, 28,
+	     CLK_CON_GAT_CLK_BLK_AUD_UID_ABOX_IPCLKPORT_BCLK_UAIF6, 21,
 	     CLK_SET_RATE_PARENT, 0),
 };
 

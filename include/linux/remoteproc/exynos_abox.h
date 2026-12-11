@@ -17,6 +17,7 @@ enum abox_ipc_id {
 	ABOX_IPC_RECEIVED,
 	ABOX_IPC_SYSTEM,
 	ABOX_IPC_PCMPLAYBACK,
+	ABOX_IPC_ABOX_CONFIG = 10,
 };
 
 /* Types of the system messages. */
@@ -85,5 +86,6 @@ int abox_ipc_register_handler(struct rproc *rproc, u32 ipcid, abox_ipc_handler_t
 			      void *priv);
 void abox_ipc_unregister_handler(struct rproc *rproc, u32 ipcid, abox_ipc_handler_t handler);
 void __iomem *abox_get_dram_buf(struct rproc *rproc, u32 *iova, size_t *size);
+void abox_debug_dump(struct rproc *rproc);
 
 #endif /* __LINUX_REMOTEPROC_EXYNOS_ABOX_H */

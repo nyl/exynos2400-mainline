@@ -182,6 +182,9 @@ int abox_ipc_send(struct rproc *rproc, const struct abox_ipc_msg *msg, size_t si
 	if (!abox || !abox->dram)
 		return -ENODEV;
 
+	if (msg->ipcid == ABOX_IPC_PCMPLAYBACK)
+		size = min_t(size_t, size, 0x60);
+
 	q = abox->dram + ABOX_TX_RING_OFF;
 	cq = q;
 	dq = q + sizeof(struct abox_amsg_cq);
@@ -206,16 +209,15 @@ int abox_ipc_send(struct rproc *rproc, const struct abox_ipc_msg *msg, size_t si
 		    msg, size);
 
 	cmd.id = msg->ipcid;
-	if (msg->ipcid == ABOX_IPC_SYSTEM) {
+	if (msg->ipcid == ABOX_IPC_SYSTEM ||
+	    msg->ipcid == ABOX_IPC_ABOX_CONFIG) {
 		cmd.cmd = msg->system.msgtype;
 		cmd.arg[0] = msg->system.param1;
 		cmd.arg[1] = msg->system.param2;
 		cmd.arg[2] = msg->system.param3;
 	} else if (msg->ipcid == ABOX_IPC_PCMPLAYBACK) {
 		cmd.cmd = msg->pcm.msgtype;
-		cmd.arg[0] = msg->pcm.param1;
-		cmd.arg[1] = msg->pcm.param2;
-		cmd.arg[2] = msg->pcm.param3;
+		cmd.arg[0] = msg->pcm.pcm_id;
 	}
 	cmd.data_idx = didx_e;
 	cmd.time_put = ktime_get_ns();
@@ -285,7 +287,7 @@ void abox_ipc_unregister_handler(struct rproc *rproc, u32 ipcid,
 }
 EXPORT_SYMBOL_GPL(abox_ipc_unregister_handler);
 
-#define ABOX_PCM_BUF_OFF	0x800000
+#define ABOX_PCM_BUF_OFF	0x1000000
 #define ABOX_PCM_BUF_SIZE	SZ_1M
 
 void __iomem *abox_get_dram_buf(struct rproc *rproc, u32 *iova, size_t *size)
@@ -306,6 +308,85 @@ void __iomem *abox_get_dram_buf(struct rproc *rproc, u32 *iova, size_t *size)
 	return abox->dram + ABOX_PCM_BUF_OFF;
 }
 EXPORT_SYMBOL_GPL(abox_get_dram_buf);
+
+void abox_debug_dump(struct rproc *rproc)
+{
+	struct exynos_abox *abox = rproc ? rproc->priv : NULL;
+	void __iomem *d;
+
+	if (!abox || !abox->dram)
+		return;
+	d = abox->dram;
+	dev_info(abox->dev, "dbg logmask: %08x %08x %08x %08x\n",
+		 readl(d + 0x820160), readl(d + 0x820164),
+		 readl(d + 0x820168), readl(d + 0x82016c));
+	dev_info(abox->dev, "dbg q1: %08x %08x %08x %08x %08x %08x\n",
+		 readl(d + 0x0df0d0), readl(d + 0x0df0d4),
+		 readl(d + 0x0df0d8), readl(d + 0x0df0dc),
+		 readl(d + 0x0df0e0), readl(d + 0x0df0e4));
+	dev_info(abox->dev, "dbg tx: cq=%x/%x dq=%x/%x sol=%x,%x,%x,%x,%x tun=%x\n",
+		 readl(d + 0x400000), readl(d + 0x400004),
+		 readl(d + 0x401c08), readl(d + 0x401c0c),
+		 readl(d + 0x81ef98), readl(d + 0x81ef9c),
+		 readl(d + 0x81efa0), readl(d + 0x81efa4),
+		 readl(d + 0x81efa8), readl(d + 0x0d00ac));
+	dev_info(abox->dev, "dbg ipcid: %x:%x %x:%x %x:%x %x:%x %x:%x q1e0: %x %x %x %x\n",
+		 readl(d + 0x81ee04), readl(d + 0x81ee08),
+		 readl(d + 0x81ee10), readl(d + 0x81ee14),
+		 readl(d + 0x81ee1c), readl(d + 0x81ee20),
+		 readl(d + 0x81ee28), readl(d + 0x81ee2c),
+		 readl(d + 0x81ee34), readl(d + 0x81ee38),
+		 readl(d + 0x0df0e8), readl(d + 0x0df0ec),
+		 readl(d + 0x0df0f0), readl(d + 0x0df0f4));
+	dev_info(abox->dev, "dbg rdma5_cfg: en=%x buf=%x trig=%x rdma5: type=%x id=%x st=%x cnt=%x sz=%x dma=%x err=%x cb=%x ent_fl=%x\n",
+		 readl(d + 0x602f08 + 5 * 116 + 0x00),
+		 readl(d + 0x602f08 + 5 * 116 + 0x04),
+		 readl(d + 0x602f08 + 5 * 116 + 0x10),
+		 readl(d + 0x600280 + 0x00),
+		 readl(d + 0x600280 + 0x04),
+		 readl(d + 0x600280 + 0x18),
+		 readl(d + 0x600280 + 0x20),
+		 readl(d + 0x600280 + 0x24),
+		 readl(d + 0x600280 + 0x28),
+		 readl(d + 0x600280 + 0x50),
+		 readl(d + 0x600280 + 0x74),
+		 readl(d + 0x79a810 + 5 * 392 + 0xa8));
+	{
+		u32 wr = readl(d + 0x300000);
+		u32 rd = readl(d + 0x300004);
+		u32 sz = readl(d + 0x300008);
+		u32 start = wr > 32768 ? wr - 32768 : 0;
+		char buf[256];
+		u32 p = 0;
+
+		dev_info(abox->dev, "dbg loghdr: wr=%u rd=%u sz=%u\n", wr, rd, sz);
+		if (sz > 0 && sz <= 0x100000 && wr <= sz) {
+			u32 i;
+
+			for (i = start; i < wr; i++) {
+				char c = readb(d + 0x300010 + i);
+
+				if (c == '\n' || c == '\0' || p >= sizeof(buf) - 1) {
+					if (p > 0) {
+						buf[p] = '\0';
+						if (!strstr(buf, "Magic Code") &&
+						    !strstr(buf, "heartbeat") &&
+						    !strstr(buf, "[I: OS]"))
+							dev_info(abox->dev, "dsp: %s\n", buf);
+						p = 0;
+					}
+				} else if (c >= 0x20 && c < 0x7f) {
+					buf[p++] = c;
+				}
+			}
+			if (p > 0) {
+				buf[p] = '\0';
+				dev_info(abox->dev, "dsp: %s\n", buf);
+			}
+		}
+	}
+}
+EXPORT_SYMBOL_GPL(abox_debug_dump);
 
 static int abox_send_system_msg(struct exynos_abox *abox, enum abox_system_msg type,
 				s32 p1, s32 p2, s32 p3, u64 b0, u64 b1)
@@ -664,6 +745,30 @@ static const struct rproc_ops abox_rproc_ops = {
 	.get_boot_addr	= abox_rproc_get_boot_addr,
 };
 
+#define ABOX_LOG_OFF		0x200000
+#define ABOX_LOG_SIZE		0x200000
+
+static ssize_t log_read(struct file *f, struct kobject *kobj,
+			const struct bin_attribute *attr, char *buf,
+			loff_t off, size_t count)
+{
+	struct device *dev = kobj_to_dev(kobj);
+	struct rproc *rproc = dev_get_drvdata(dev);
+	struct exynos_abox *abox = rproc->priv;
+
+	if (!abox || !abox->dram || off >= ABOX_LOG_SIZE)
+		return 0;
+	if (off == 0) {
+		abox_raise_sgi(abox, ABOX_SGI_FLUSH);
+		usleep_range(2000, 3000);
+	}
+	if (off + count > ABOX_LOG_SIZE)
+		count = ABOX_LOG_SIZE - off;
+	memcpy_fromio(buf, abox->dram + ABOX_LOG_OFF + off, count);
+	return count;
+}
+static const BIN_ATTR_RO(log, ABOX_LOG_SIZE);
+
 static int exynos_abox_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -764,8 +869,12 @@ static int exynos_abox_probe(struct platform_device *pdev)
 	pm_runtime_enable(dev);
 	platform_set_drvdata(pdev, rproc);
 
+	if (device_create_bin_file(dev, &bin_attr_log))
+		dev_warn(dev, "failed to create log sysfs file\n");
+
 	ret = devm_rproc_add(dev, rproc);
 	if (ret) {
+		device_remove_bin_file(dev, &bin_attr_log);
 		pm_runtime_disable(dev);
 		return dev_err_probe(dev, ret, "failed to register remoteproc\n");
 	}
@@ -775,6 +884,7 @@ static int exynos_abox_probe(struct platform_device *pdev)
 
 static void exynos_abox_remove(struct platform_device *pdev)
 {
+	device_remove_bin_file(&pdev->dev, &bin_attr_log);
 	pm_runtime_disable(&pdev->dev);
 }
 
