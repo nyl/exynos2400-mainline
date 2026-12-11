@@ -137,6 +137,9 @@ static int abox_pcm_open(struct snd_soc_component *component,
 		return -ENOMEM;
 
 	snd_soc_set_runtime_hwparams(substream, &abox_pcm_hardware);
+	if (priv->tdm_slot_width == 16)
+		snd_pcm_hw_constraint_mask64(runtime, SNDRV_PCM_HW_PARAM_FORMAT,
+					     SNDRV_PCM_FMTBIT_S16_LE);
 	runtime->dma_area = (void __force *)priv->buf_virt;
 	runtime->dma_addr = priv->buf_iova;
 	runtime->dma_bytes = priv->buf_size;
@@ -313,7 +316,7 @@ static int abox_uaif_hw_params(struct snd_pcm_substream *substream,
 	struct exynos_abox_audio *priv = snd_soc_dai_get_drvdata(dai);
 	u32 width = snd_pcm_format_width(params_format(params));
 	u32 channels = params_channels(params);
-	u32 slots = channels;
+	u32 slots = priv->tdm_slots ? priv->tdm_slots : channels;
 	u32 slot_width = priv->tdm_slot_width ? priv->tdm_slot_width : width;
 	u32 rate = params_rate(params);
 	u32 val, sbit_max;
