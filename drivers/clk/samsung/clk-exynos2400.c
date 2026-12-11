@@ -19,6 +19,8 @@
 #define CLKS_NR_PERIC0			(CLK_DOUT_PERIC0_USI04 + 1)
 #define CLKS_NR_PERIC1			(CLK_GOUT_PERIC1_BT_UART_IPCLK + 1)
 #define CLKS_NR_HSI1			(CLK_MOUT_HSI1_NOC_PCIE_USER + 1)
+#define CLKS_NR_G3DCORE			(CLK_MOUT_G3DCORE_SWITCH_USER + 1)
+#define CLKS_NR_G3D			(CLK_MOUT_G3D_NOCP_USER + 1)
 #define CLKS_NR_AUD			(CLK_GOUT_AUD_ABOX_BCLK_UAIF6 + 1)
 
 /* ---- CMU_PERIC0 --------------------------------------------------------- */
@@ -355,6 +357,61 @@ static const struct samsung_cmu_info peric1_cmu_info __initconst = {
 	.clk_name		= "noc",
 };
 
+/* ---- CMU_G3DCORE -------------------------------------------------------- */
+
+/* Register Offset definitions for CMU_G3DCORE (0x22030000) */
+#define PLL_CON0_MUX_CLKCMU_G3DCORE_SWITCH_USER			0x600
+#define PLL_CON1_MUX_CLKCMU_G3DCORE_SWITCH_USER			0x604
+
+static const unsigned long g3dcore_clk_regs[] __initconst = {
+	PLL_CON0_MUX_CLKCMU_G3DCORE_SWITCH_USER,
+	PLL_CON1_MUX_CLKCMU_G3DCORE_SWITCH_USER,
+};
+
+PNAME(mout_g3dcore_switch_user_p)	= { "oscclk", "dout_cmu_g3dcore_switch" };
+
+static const struct samsung_mux_clock g3dcore_mux_clks[] __initconst = {
+	MUX(CLK_MOUT_G3DCORE_SWITCH_USER, "mout_g3dcore_switch_user",
+	    mout_g3dcore_switch_user_p, PLL_CON0_MUX_CLKCMU_G3DCORE_SWITCH_USER,
+	    4, 1),
+};
+
+static const struct samsung_cmu_info g3dcore_cmu_info __initconst = {
+	.mux_clks		= g3dcore_mux_clks,
+	.nr_mux_clks		= ARRAY_SIZE(g3dcore_mux_clks),
+	.nr_clk_ids		= CLKS_NR_G3DCORE,
+	.clk_regs		= g3dcore_clk_regs,
+	.nr_clk_regs		= ARRAY_SIZE(g3dcore_clk_regs),
+	.clk_name		= "switch",
+};
+
+/* ---- CMU_G3D ------------------------------------------------------------ */
+
+/* Register Offset definitions for CMU_G3D (0x22020000) */
+#define PLL_CON0_MUX_CLKCMU_G3D_NOCP_USER			0x600
+#define PLL_CON1_MUX_CLKCMU_G3D_NOCP_USER			0x604
+
+static const unsigned long g3d_clk_regs[] __initconst = {
+	PLL_CON0_MUX_CLKCMU_G3D_NOCP_USER,
+	PLL_CON1_MUX_CLKCMU_G3D_NOCP_USER,
+};
+
+PNAME(mout_g3d_nocp_user_p)		= { "oscclk", "dout_cmu_g3d_nocp" };
+
+static const struct samsung_mux_clock g3d_mux_clks[] __initconst = {
+	MUX(CLK_MOUT_G3D_NOCP_USER, "mout_g3d_nocp_user",
+	    mout_g3d_nocp_user_p, PLL_CON0_MUX_CLKCMU_G3D_NOCP_USER, 4, 1),
+};
+
+static const struct samsung_cmu_info g3d_cmu_info __initconst = {
+	.mux_clks		= g3d_mux_clks,
+	.nr_mux_clks		= ARRAY_SIZE(g3d_mux_clks),
+	.nr_clk_ids		= CLKS_NR_G3D,
+	.clk_regs		= g3d_clk_regs,
+	.nr_clk_regs		= ARRAY_SIZE(g3d_clk_regs),
+	.clk_name		= "nocp",
+};
+
 /* ---- CMU_HSI1 ----------------------------------------------------------- */
 
 /* Register Offset definitions for CMU_HSI1 (0x18000000) */
@@ -589,6 +646,12 @@ static const struct of_device_id exynos2400_cmu_of_match[] = {
 	}, {
 		.compatible = "samsung,exynos2400-cmu-aud",
 		.data = &aud_cmu_info,
+	}, {
+		.compatible = "samsung,exynos2400-cmu-g3dcore",
+		.data = &g3dcore_cmu_info,
+	}, {
+		.compatible = "samsung,exynos2400-cmu-g3d",
+		.data = &g3d_cmu_info,
 	}, {
 		.compatible = "samsung,exynos2400-cmu-hsi1",
 		.data = &hsi1_cmu_info,
