@@ -76,4 +76,8 @@ config EXYNOS_REGULATOR_COUPLER
 	bool "Exynos SoC Regulator Coupler" if COMPILE_TEST
 	depends on ARCH_EXYNOS || COMPILE_TEST
 
+config EXYNOS_SGPU_FWTEST
+	bool "TMPDBG GPU firmware hand-over test"
+	depends on ARCH_EXYNOS
+
 endif

@@ -7,6 +7,7 @@
 
 /dts-v1/;
 #include "exynos2400.dtsi"
+#include <dt-bindings/clock/samsung,exynos2400-acpm.h>
 #include <dt-bindings/gpio/gpio.h>
 #include <dt-bindings/input/input.h>
 #include <dt-bindings/interrupt-controller/irq.h>
@@ -593,5 +594,15 @@
 		vddrfacmn-supply = <&vreg_pmu_rfa_cmn>;
 		vddwlcx-supply = <&vreg_pmu_wlcx_0p8>;
 		vddwlmx-supply = <&vreg_pmu_wlmx_0p85>;
+	};
+};
+
+/* TMPDBG */
+&soc {
+	gpu-fwtest {
+		compatible = "samsung,sgpu-fwtest";
+		clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_G3D>;
+		power-domains = <&pd_g3dcore>;
+		memory-region = <&sgpu_rmem>;
 	};
 };
