@@ -13,6 +13,7 @@
 
 #include <linux/bitfield.h>
 #include <linux/clk.h>
+#include <linux/dma-mapping.h>
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
@@ -174,6 +175,10 @@ static int abox_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	abox->dev = dev;
+	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(36));
+	if (ret)
+		return ret;
+
 	abox->variant = of_device_get_match_data(dev);
 	abox->path = abox->variant->path;
 	spin_lock_init(&abox->lock);

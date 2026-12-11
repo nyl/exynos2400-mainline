@@ -21,6 +21,9 @@
 #include "abox.h"
 #include "abox-reg.h"
 
+/* The DSP maps the buffer in sections of this size and needs it aligned to it */
+#define ABOX_PCM_BUFFER_SIZE	SZ_1M
+
 static const struct snd_pcm_hardware abox_pcm_hardware = {
 	.info = SNDRV_PCM_INFO_INTERLEAVED | SNDRV_PCM_INFO_BLOCK_TRANSFER |
 		SNDRV_PCM_INFO_MMAP | SNDRV_PCM_INFO_MMAP_VALID,
@@ -30,7 +33,7 @@ static const struct snd_pcm_hardware abox_pcm_hardware = {
 	.rate_max = 48000,
 	.channels_min = 2,
 	.channels_max = 2,
-	.buffer_bytes_max = SZ_1M,
+	.buffer_bytes_max = ABOX_PCM_BUFFER_SIZE,
 	.period_bytes_min = 128,
 	.period_bytes_max = SZ_256K,
 	.periods_min = 2,
@@ -89,31 +92,44 @@ void abox_pcm_unregister_ipc(struct abox *abox)
 				    abox_pcm_ipc_handler);
 }
 
+static int abox_pcm_new(struct snd_soc_component *component,
+			struct snd_soc_pcm_runtime *rtd)
+{
+	return snd_pcm_set_fixed_buffer_all(rtd->pcm, SNDRV_DMA_TYPE_DEV,
+					    component->dev, ABOX_PCM_BUFFER_SIZE);
+}
+
 static int abox_pcm_open(struct snd_soc_component *component,
 			 struct snd_pcm_substream *substream)
 {
 	struct abox *abox = snd_soc_component_get_drvdata(component);
-	struct snd_pcm_runtime *runtime = substream->runtime;
+	struct snd_dma_buffer *dmab = &substream->dma_buffer;
 	int ret;
+
+	if (!dmab->area || dmab->bytes < ABOX_PCM_BUFFER_SIZE ||
+	    !IS_ALIGNED(dmab->addr, SZ_1M))
+		return -ENOMEM;
 
 	ret = abox_start_dsp(abox);
 	if (ret)
 		return ret;
 
-	abox->buf = abox_get_dram_buf(abox->rproc, &abox->buf_iova,
-				      &abox->buf_pa, &abox->buf_size);
-	if (!abox->buf)
-		return -ENOMEM;
+	abox->buf_iova = ABOX_IOVA_RDMA_BUFFER(abox->path->rdma);
+	ret = abox_map_buffer(abox->rproc, abox->buf_iova, dmab->addr,
+			      ABOX_PCM_BUFFER_SIZE);
+	if (ret)
+		return ret;
 
 	snd_soc_set_runtime_hwparams(substream, &abox_pcm_hardware);
-	runtime->dma_area = (void __force *)abox->buf;
-	runtime->dma_addr = abox->buf_iova;
-	runtime->dma_bytes = abox->buf_size;
 
 	abox->substream = substream;
 	abox->hw_ptr = 0;
 
-	return abox_pcm_send(abox, ABOX_PCM_OPEN, 0, 0, 0, 0);
+	ret = abox_pcm_send(abox, ABOX_PCM_OPEN, 0, 0, 0, 0);
+	if (ret)
+		abox_unmap_buffer(abox->rproc, abox->buf_iova, ABOX_PCM_BUFFER_SIZE);
+
+	return ret;
 }
 
 static int abox_pcm_close(struct snd_soc_component *component,
@@ -122,6 +138,7 @@ static int abox_pcm_close(struct snd_soc_component *component,
 	struct abox *abox = snd_soc_component_get_drvdata(component);
 
 	abox_pcm_send(abox, ABOX_PCM_CLOSE, 0, 0, 0, 0);
+	abox_unmap_buffer(abox->rproc, abox->buf_iova, ABOX_PCM_BUFFER_SIZE);
 	abox->substream = NULL;
 
 	return 0;
@@ -135,6 +152,8 @@ static int abox_pcm_hw_params(struct snd_soc_component *component,
 	unsigned int rdma = ABOX_RDMA_BASE(abox->path->rdma);
 	unsigned int bytes = params_physical_width(params) / 8;
 	int ret;
+
+	snd_pcm_set_runtime_buffer(substream, &substream->dma_buffer);
 
 	regmap_update_bits(abox->regmap, rdma + ABOX_RDMA_CTRL,
 			   ABOX_RDMA_CTRL_BURST_LEN,
@@ -210,28 +229,11 @@ static snd_pcm_uframes_t abox_pcm_pointer(struct snd_soc_component *component,
 
 		regmap_read(abox->regmap, rdma + ABOX_RDMA_STATUS_ADD, &addr);
 		cur = (u64)FIELD_GET(ABOX_RDMA_STATUS_ADD_ADDR, addr) << 4;
-		if (cur >= abox->buf_iova && cur - abox->buf_iova < abox->buf_size)
+		if (cur >= abox->buf_iova && cur - abox->buf_iova < ABOX_PCM_BUFFER_SIZE)
 			ptr = cur - abox->buf_iova;
 	}
 
 	return bytes_to_frames(substream->runtime, ptr);
-}
-
-static int abox_pcm_mmap(struct snd_soc_component *component,
-			 struct snd_pcm_substream *substream,
-			 struct vm_area_struct *vma)
-{
-	struct abox *abox = snd_soc_component_get_drvdata(component);
-	unsigned long offset = vma->vm_pgoff << PAGE_SHIFT;
-	unsigned long size = vma->vm_end - vma->vm_start;
-
-	if (offset > abox->buf_size || size > abox->buf_size - offset)
-		return -EINVAL;
-
-	vma->vm_page_prot = pgprot_writecombine(vma->vm_page_prot);
-	return io_remap_pfn_range(vma, vma->vm_start,
-				  (abox->buf_pa + offset) >> PAGE_SHIFT,
-				  size, vma->vm_page_prot);
 }
 
 /* The cell of the DAIs is the number of the UAIF */
@@ -253,12 +255,12 @@ static int abox_of_xlate_dai_name(struct snd_soc_component *component,
 
 const struct snd_soc_component_driver abox_pcm_component = {
 	.name = "exynos-abox-pcm",
+	.pcm_new = abox_pcm_new,
 	.open = abox_pcm_open,
 	.close = abox_pcm_close,
 	.hw_params = abox_pcm_hw_params,
 	.prepare = abox_pcm_prepare,
 	.trigger = abox_pcm_trigger,
 	.pointer = abox_pcm_pointer,
-	.mmap = abox_pcm_mmap,
 	.of_xlate_dai_name = abox_of_xlate_dai_name,
 };

@@ -69,10 +69,7 @@ struct abox_variant {
  * @path: hardware that the DAI plays through
  * @lock: protects @tx_msg
  * @tx_msg: message that is sent to the firmware
- * @buf: buffer of the stream, in the memory of the firmware
- * @buf_pa: physical address of @buf
- * @buf_iova: address of @buf for the DSP
- * @buf_size: size of @buf
+ * @buf_iova: address of the buffer of the stream for the DSP
  * @substream: playback stream that is running, if any
  * @hw_ptr: position in the buffer that the firmware last reported
  * @booted: whether the DSP was started
@@ -89,10 +86,7 @@ struct abox {
 	spinlock_t lock;	/* protects tx_msg */
 	struct abox_ipc_msg tx_msg;
 
-	void __iomem *buf;
-	phys_addr_t buf_pa;
 	u32 buf_iova;
-	size_t buf_size;
 
 	struct snd_pcm_substream *substream;
 	u32 hw_ptr;
