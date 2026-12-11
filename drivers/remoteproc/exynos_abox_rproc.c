@@ -285,30 +285,62 @@ void abox_ipc_unregister_handler(struct rproc *rproc, u32 ipcid,
 }
 EXPORT_SYMBOL_GPL(abox_ipc_unregister_handler);
 
-#define ABOX_PCM_BUF_OFF	0x1000000
-#define ABOX_PCM_BUF_SIZE	SZ_1M
-
-void __iomem *abox_get_dram_buf(struct rproc *rproc, u32 *iova, phys_addr_t *pa,
-				size_t *size)
+static void abox_sysmmu_invalidate(struct exynos_abox *abox)
 {
-	struct exynos_abox *abox;
+	unsigned int i;
 
-	if (!rproc)
-		return NULL;
-	abox = rproc->priv;
-	if (!abox || !abox->dram)
-		return NULL;
-
-	if (iova)
-		*iova = ABOX_IOVA_DRAM + ABOX_PCM_BUF_OFF;
-	if (pa)
-		*pa = abox->dram_pa + ABOX_PCM_BUF_OFF;
-	if (size)
-		*size = ABOX_PCM_BUF_SIZE;
-
-	return abox->dram + ABOX_PCM_BUF_OFF;
+	for (i = 0; i < ABOX_SYSMMU_VM_COUNT; i++)
+		writel(1, abox->sysmmu + ABOX_SYSMMU_VM_BASE +
+			  i * ABOX_SYSMMU_VM_STRIDE + ABOX_SYSMMU_CFG);
 }
-EXPORT_SYMBOL_GPL(abox_get_dram_buf);
+
+/**
+ * abox_map_buffer() - make memory of the host visible to the DSP
+ * @rproc: the DSP
+ * @iova: address for the DSP, aligned to 1 MiB
+ * @pa: physical address of the memory, aligned to 1 MiB
+ * @size: size of the mapping, a multiple of 1 MiB
+ *
+ * The mapping is lost when the DSP stops. The DSP has to be running.
+ */
+int abox_map_buffer(struct rproc *rproc, u32 iova, phys_addr_t pa, size_t size)
+{
+	struct exynos_abox *abox = rproc->priv;
+	unsigned int i;
+
+	if (!abox->pgt)
+		return -ENODEV;
+	if (!IS_ALIGNED(iova | pa | size, SZ_1M) || !size ||
+	    (u64)iova + size > (u64)ABOX_PGT_SIZE / sizeof(u32) * SZ_1M)
+		return -EINVAL;
+
+	for (i = 0; i < size / SZ_1M; i++)
+		abox->pgt[(iova >> 20) + i] = ((pa + (u64)i * SZ_1M) >> 4) | 2;
+
+	/* The page table has to be written before the SysMMU is told to reload it */
+	wmb();
+	abox_sysmmu_invalidate(abox);
+
+	return 0;
+}
+EXPORT_SYMBOL_GPL(abox_map_buffer);
+
+void abox_unmap_buffer(struct rproc *rproc, u32 iova, size_t size)
+{
+	struct exynos_abox *abox = rproc->priv;
+	unsigned int i;
+
+	if (!abox->pgt)
+		return;
+
+	for (i = 0; i < size / SZ_1M; i++)
+		abox->pgt[(iova >> 20) + i] = 0;
+
+	/* The page table has to be written before the SysMMU is told to reload it */
+	wmb();
+	abox_sysmmu_invalidate(abox);
+}
+EXPORT_SYMBOL_GPL(abox_unmap_buffer);
 
 void abox_debug_dump(struct rproc *rproc)
 {

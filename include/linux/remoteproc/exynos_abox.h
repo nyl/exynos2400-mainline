@@ -8,6 +8,7 @@
 #ifndef __LINUX_REMOTEPROC_EXYNOS_ABOX_H
 #define __LINUX_REMOTEPROC_EXYNOS_ABOX_H
 
+#include <linux/sizes.h>
 #include <linux/types.h>
 
 struct rproc;
@@ -49,6 +50,9 @@ enum abox_pcm_msg {
 	ABOX_PCM_POINTER = 18,
 	ABOX_PCM_CONFIG = 20,
 };
+
+/* Address of the buffer of the n-th RDMA in the address space of the DSP */
+#define ABOX_IOVA_RDMA_BUFFER(n)	(0x91000000 + SZ_1M * (n))
 
 #define ABOX_IPC_BUNDLE_SIZE	740
 
@@ -92,8 +96,8 @@ int abox_ipc_send(struct rproc *rproc, const struct abox_ipc_msg *msg, size_t si
 int abox_ipc_register_handler(struct rproc *rproc, u32 ipcid, abox_ipc_handler_t handler,
 			      void *priv);
 void abox_ipc_unregister_handler(struct rproc *rproc, u32 ipcid, abox_ipc_handler_t handler);
-void __iomem *abox_get_dram_buf(struct rproc *rproc, u32 *iova, phys_addr_t *pa,
-				size_t *size);
+int abox_map_buffer(struct rproc *rproc, u32 iova, phys_addr_t pa, size_t size);
+void abox_unmap_buffer(struct rproc *rproc, u32 iova, size_t size);
 void abox_debug_dump(struct rproc *rproc);
 
 #endif /* __LINUX_REMOTEPROC_EXYNOS_ABOX_H */
