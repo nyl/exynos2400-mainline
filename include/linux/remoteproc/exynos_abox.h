@@ -85,7 +85,8 @@ int abox_ipc_send(struct rproc *rproc, const struct abox_ipc_msg *msg, size_t si
 int abox_ipc_register_handler(struct rproc *rproc, u32 ipcid, abox_ipc_handler_t handler,
 			      void *priv);
 void abox_ipc_unregister_handler(struct rproc *rproc, u32 ipcid, abox_ipc_handler_t handler);
-void __iomem *abox_get_dram_buf(struct rproc *rproc, u32 *iova, size_t *size);
+void __iomem *abox_get_dram_buf(struct rproc *rproc, u32 *iova, phys_addr_t *pa,
+				size_t *size);
 void abox_debug_dump(struct rproc *rproc);
 
 #endif /* __LINUX_REMOTEPROC_EXYNOS_ABOX_H */

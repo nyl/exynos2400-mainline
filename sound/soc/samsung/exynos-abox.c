@@ -43,6 +43,7 @@ struct exynos_abox_audio {
 	u32 tdm_slot_width;
 
 	void __iomem *buf_virt;
+	phys_addr_t buf_pa;
 	u32 buf_iova;
 	size_t buf_size;
 
@@ -131,7 +132,7 @@ static int abox_pcm_open(struct snd_soc_component *component,
 	}
 
 	priv->buf_virt = abox_get_dram_buf(priv->rproc, &priv->buf_iova,
-					   &priv->buf_size);
+					   &priv->buf_pa, &priv->buf_size);
 	if (!priv->buf_virt)
 		return -ENOMEM;
 
@@ -239,6 +240,24 @@ static snd_pcm_uframes_t abox_pcm_pointer(struct snd_soc_component *component,
 		snd_soc_component_get_drvdata(component);
 
 	return bytes_to_frames(substream->runtime, priv->hw_ptr);
+}
+
+static int abox_pcm_mmap(struct snd_soc_component *component,
+			 struct snd_pcm_substream *substream,
+			 struct vm_area_struct *vma)
+{
+	struct exynos_abox_audio *priv =
+		snd_soc_component_get_drvdata(component);
+	unsigned long offset = vma->vm_pgoff << PAGE_SHIFT;
+	unsigned long size = vma->vm_end - vma->vm_start;
+
+	if (offset > priv->buf_size || size > priv->buf_size - offset)
+		return -EINVAL;
+
+	vma->vm_page_prot = pgprot_writecombine(vma->vm_page_prot);
+	return io_remap_pfn_range(vma, vma->vm_start,
+				  (priv->buf_pa + offset) >> PAGE_SHIFT,
+				  size, vma->vm_page_prot);
 }
 
 static int abox_uaif_set_fmt(struct snd_soc_dai *dai, unsigned int fmt)
@@ -440,6 +459,7 @@ static const struct snd_soc_component_driver abox_component = {
 	.prepare = abox_pcm_prepare,
 	.trigger = abox_pcm_trigger,
 	.pointer = abox_pcm_pointer,
+	.mmap = abox_pcm_mmap,
 };
 
 static int exynos_abox_audio_probe(struct platform_device *pdev)

@@ -288,7 +288,8 @@ EXPORT_SYMBOL_GPL(abox_ipc_unregister_handler);
 #define ABOX_PCM_BUF_OFF	0x1000000
 #define ABOX_PCM_BUF_SIZE	SZ_1M
 
-void __iomem *abox_get_dram_buf(struct rproc *rproc, u32 *iova, size_t *size)
+void __iomem *abox_get_dram_buf(struct rproc *rproc, u32 *iova, phys_addr_t *pa,
+				size_t *size)
 {
 	struct exynos_abox *abox;
 
@@ -300,6 +301,8 @@ void __iomem *abox_get_dram_buf(struct rproc *rproc, u32 *iova, size_t *size)
 
 	if (iova)
 		*iova = ABOX_IOVA_DRAM + ABOX_PCM_BUF_OFF;
+	if (pa)
+		*pa = abox->dram_pa + ABOX_PCM_BUF_OFF;
 	if (size)
 		*size = ABOX_PCM_BUF_SIZE;
 
