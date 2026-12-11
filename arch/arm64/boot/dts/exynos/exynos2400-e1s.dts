@@ -101,8 +101,6 @@
 
 		sound_cpu: simple-audio-card,cpu {
 			sound-dai = <&abox_uaif3>;
-			dai-tdm-slot-num = <4>;
-			dai-tdm-slot-width = <16>;
 		};
 
 		simple-audio-card,codec {
