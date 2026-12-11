@@ -1,0 +1,231 @@
+// SPDX-License-Identifier: GPL-2.0
+/*
+ * Core of the ASoC driver of the Samsung Exynos2400 ABOX audio block.
+ *
+ * The block mixes and routes the audio streams under the control of a
+ * firmware that runs on a DSP, which is a remoteproc. The registers of the
+ * block set up the units that the firmware does not drive on its own: the
+ * clock gating, the banks of the SRAM of the units, the routing and the
+ * digital audio interfaces.
+ *
+ * Copyright (c) 2026 Nitescu Ion Laurentiu <me@nyl.ro>
+ */
+
+#include <linux/bitfield.h>
+#include <linux/clk.h>
+#include <linux/module.h>
+#include <linux/of.h>
+#include <linux/platform_device.h>
+#include <linux/regmap.h>
+#include <linux/remoteproc.h>
+
+#include "abox.h"
+#include "abox-reg.h"
+
+/* The only path that is supported: the amplifiers of the speakers are on UAIF3 */
+static const struct abox_path abox_uaif3_path = {
+	.uaif = 3,
+	.rdma = 5,
+	.sifs = 0,
+};
+
+struct abox_sbank {
+	unsigned int reg;
+	u32 size;
+	u32 start;
+};
+
+/* Banks of the SRAM of the units of the SPUS, in units of 16 words */
+static const struct abox_sbank abox_sbanks[] = {
+	{ ABOX_SPUS_SBANK_MIXP, 0x008, 0x270 },
+	{ ABOX_SPUS_SBANK_SIDETONE, 0x010, 0x278 },
+	{ ABOX_SPUS_SBANK_STMIX, 0x008, 0x280 },
+	{ ABOX_SPUS_SBANK_USG, 0x008, 0x290 },
+	{ ABOX_SPUS_SBANK_BQF, 0x008, 0x298 },
+	{ ABOX_SPUS_SBANK_DRC, 0x008, 0x2a0 },
+	{ ABOX_SPUS_SBANK_DSG, 0x008, 0x2a8 },
+};
+
+static const struct regmap_range abox_regmap_ranges[] = {
+	regmap_reg_range(ABOX_DYN_CLOCK_OFF0, ABOX_QCHANNEL_DISABLE),
+	regmap_reg_range(ABOX_ROUTE_CTRL0, ABOX_ROUTE_CTRL0),
+	regmap_reg_range(0x0200, ABOX_SPUS_SBANK_DSG),
+	regmap_reg_range(ABOX_UAIF_BASE(0), ABOX_UAIF_BASE(6) + 0x1f),
+	regmap_reg_range(ABOX_RDMA_BASE(0), ABOX_RDMA_BASE(12) + ABOX_RDMA_STATUS_ADD),
+	regmap_reg_range(ABOX_SIFSM_BASE, ABOX_SIFSM_BASE + ABOX_SIFSM_CTRL),
+};
+
+static const struct regmap_access_table abox_regmap_table = {
+	.yes_ranges = abox_regmap_ranges,
+	.n_yes_ranges = ARRAY_SIZE(abox_regmap_ranges),
+};
+
+static const struct regmap_config abox_regmap_config = {
+	.reg_bits = 32,
+	.val_bits = 32,
+	.reg_stride = 4,
+	.max_register = ABOX_MAX_REGISTER,
+	.rd_table = &abox_regmap_table,
+	.wr_table = &abox_regmap_table,
+	.volatile_table = &abox_regmap_table,
+	.cache_type = REGCACHE_NONE,
+};
+
+int abox_send_config(struct abox *abox, u32 msgtype, u32 param1, u32 param2)
+{
+	struct abox_ipc_msg msg = {
+		.ipcid = ABOX_IPC_ABOX_CONFIG,
+	};
+
+	msg.system.msgtype = msgtype;
+	msg.system.param1 = param1;
+	msg.system.param2 = param2;
+
+	return abox_ipc_send(abox->rproc, &msg, sizeof(msg));
+}
+
+static void abox_init_hw(struct abox *abox)
+{
+	const struct abox_path *path = abox->path;
+	int i;
+
+	regmap_write(abox->regmap, ABOX_DYN_CLOCK_OFF0, 0x6);
+	regmap_write(abox->regmap, ABOX_DYN_CLOCK_OFF1, 0x10000000);
+	regmap_write(abox->regmap, ABOX_DYN_CLOCK_OFF2, 0);
+	regmap_write(abox->regmap, ABOX_QCHANNEL_DISABLE, GENMASK(25, 0));
+
+	regmap_write(abox->regmap, ABOX_SPUS_SBANK_RDMA(path->rdma),
+		     FIELD_PREP(ABOX_SBANK_SIZE, 0x010) | FIELD_PREP(ABOX_SBANK_STR, 0x050));
+	for (i = 0; i < ARRAY_SIZE(abox_sbanks); i++)
+		regmap_write(abox->regmap, abox_sbanks[i].reg,
+			     FIELD_PREP(ABOX_SBANK_SIZE, abox_sbanks[i].size) |
+			     FIELD_PREP(ABOX_SBANK_STR, abox_sbanks[i].start));
+
+	/* RDMA -> SIFS -> UAIF */
+	regmap_update_bits(abox->regmap, ABOX_SPUS_CTRL_FC(path->rdma),
+			   ABOX_FC_CHAIN_MASK(path->rdma),
+			   ABOX_FC_OUT_SIFS(path->rdma, path->sifs));
+	regmap_update_bits(abox->regmap, ABOX_ROUTE_CTRL0,
+			   ABOX_ROUTE_UAIF_SPK_MASK(path->uaif),
+			   ABOX_ROUTE_UAIF_SPK_SIFS(path->sifs) << (8 * path->uaif));
+
+	regmap_write(abox->regmap, ABOX_SPUS_CTRL_SIFS_CNT0, 0);
+}
+
+int abox_start_dsp(struct abox *abox)
+{
+	int ret;
+
+	if (abox->booted)
+		return 0;
+
+	ret = rproc_boot(abox->rproc);
+	if (ret)
+		return ret;
+
+	abox->booted = true;
+	abox_init_hw(abox);
+
+	/* Meaning of the message as in the downstream driver, the effect is not known */
+	return abox_ipc_send(abox->rproc, &(struct abox_ipc_msg) {
+		.ipcid = ABOX_IPC_SYSTEM,
+		.system = { .msgtype = ABOX_SYSTEM_RECOVERY_ACTIVE, .param1 = 1 },
+	}, sizeof(struct abox_ipc_msg));
+}
+
+static struct snd_soc_dai_driver abox_uaif3_dai = {
+	.name = "abox-uaif3",
+	.id = 3,
+	.playback = {
+		.stream_name = "Playback",
+		.channels_min = 2,
+		.channels_max = 2,
+		.rates = SNDRV_PCM_RATE_48000,
+		.formats = SNDRV_PCM_FMTBIT_S16_LE,
+	},
+	.ops = &abox_uaif_dai_ops,
+};
+
+static void abox_put_rproc(void *data)
+{
+	struct abox *abox = data;
+
+	abox_pcm_unregister_ipc(abox);
+	if (abox->booted)
+		rproc_shutdown(abox->rproc);
+	rproc_put(abox->rproc);
+}
+
+static int abox_probe(struct platform_device *pdev)
+{
+	struct device *dev = &pdev->dev;
+	struct device_node *rproc_np;
+	struct abox *abox;
+	void __iomem *base;
+	int ret;
+
+	abox = devm_kzalloc(dev, sizeof(*abox), GFP_KERNEL);
+	if (!abox)
+		return -ENOMEM;
+
+	abox->dev = dev;
+	abox->path = &abox_uaif3_path;
+	spin_lock_init(&abox->lock);
+
+	base = devm_platform_ioremap_resource(pdev, 0);
+	if (IS_ERR(base))
+		return PTR_ERR(base);
+
+	abox->regmap = devm_regmap_init_mmio(dev, base, &abox_regmap_config);
+	if (IS_ERR(abox->regmap))
+		return PTR_ERR(abox->regmap);
+
+	abox->cnt = devm_clk_get_enabled(dev, "cnt");
+	if (IS_ERR(abox->cnt))
+		return dev_err_probe(dev, PTR_ERR(abox->cnt), "failed to get the counter clock\n");
+
+	abox->bclk = devm_clk_get(dev, "uaif3");
+	if (IS_ERR(abox->bclk))
+		return dev_err_probe(dev, PTR_ERR(abox->bclk), "failed to get the UAIF3 clock\n");
+
+	rproc_np = of_parse_phandle(dev->of_node, "samsung,rproc", 0);
+	if (!rproc_np)
+		return dev_err_probe(dev, -EINVAL, "no samsung,rproc\n");
+	abox->rproc = rproc_get_by_phandle(rproc_np->phandle);
+	of_node_put(rproc_np);
+	if (!abox->rproc)
+		return dev_err_probe(dev, -EPROBE_DEFER, "the DSP is not ready\n");
+
+	platform_set_drvdata(pdev, abox);
+
+	ret = abox_pcm_register_ipc(abox);
+	if (ret) {
+		rproc_put(abox->rproc);
+		return ret;
+	}
+
+	ret = devm_add_action_or_reset(dev, abox_put_rproc, abox);
+	if (ret)
+		return ret;
+
+	return devm_snd_soc_register_component(dev, &abox_pcm_component, &abox_uaif3_dai, 1);
+}
+
+static const struct of_device_id abox_of_match[] = {
+	{ .compatible = "samsung,exynos2400-abox-audio" },
+	{ }
+};
+MODULE_DEVICE_TABLE(of, abox_of_match);
+
+static struct platform_driver abox_driver = {
+	.probe = abox_probe,
+	.driver = {
+		.name = "exynos-abox",
+		.of_match_table = abox_of_match,
+	},
+};
+module_platform_driver(abox_driver);
+
+MODULE_AUTHOR("Nitescu Ion Laurentiu <me@nyl.ro>");
+MODULE_DESCRIPTION("Samsung Exynos2400 ABOX audio driver");
+MODULE_LICENSE("GPL");

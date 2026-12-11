@@ -32,6 +32,13 @@ enum abox_system_msg {
 	ABOX_SYSTEM_REPORT_FAULT = 0xfa,
 };
 
+/* System message that the firmware is told to be in recovery with */
+#define ABOX_SYSTEM_RECOVERY_ACTIVE	0xdf
+
+/* Types of the configuration messages, the SIFS n is for the n-th playback input of the mixer. */
+#define ABOX_CONFIG_SIFS_RATE(n)	(1 + (n))
+#define ABOX_CONFIG_SIFS_FORMAT(n)	(21 + (n))
+
 /* Types of the PCM playback/capture messages. */
 enum abox_pcm_msg {
 	ABOX_PCM_OPEN = 11,

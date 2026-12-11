@@ -149,10 +149,12 @@ config SND_SOC_SAMSUNG_MIDAS_WM1811
 	  Say Y if you want to add support for SoC audio on the Midas boards.
 
 config SND_SOC_EXYNOS_ABOX
-	tristate "Samsung Exynos2400 ABOX audio DSP ASoC support"
+	tristate "Samsung Exynos2400 ABOX audio support"
 	depends on SND_SOC_SAMSUNG && EXYNOS_ABOX_REMOTEPROC
+	select REGMAP_MMIO
 	help
-	  Say Y or M if you want to add ASoC PCM and UAIF support for the
-	  Samsung Exynos2400 ABOX audio DSP.
+	  Say Y or M if you want to add ASoC support for the audio block of
+	  the Samsung Exynos2400, which plays the streams through the
+	  firmware of its DSP.
 
 endif #SND_SOC_SAMSUNG
