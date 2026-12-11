@@ -27,12 +27,45 @@ struct abox_path {
 };
 
 /**
+ * struct abox_sbank - bank of the SRAM of a unit of the mixer
+ * @reg: register of the unit
+ * @size: size of the bank
+ * @start: first word of the bank
+ */
+struct abox_sbank {
+	unsigned int reg;
+	u32 size;
+	u32 start;
+};
+
+/**
+ * struct abox_variant - what differs between the SoCs with an ABOX
+ * @path: hardware that the DAI plays through
+ * @dai: DAI of the block
+ * @uaif_clk: name of the bit clock of the UAIF of the DAI
+ * @sbanks: banks of the SRAM of the units of the mixer
+ * @num_sbanks: number of @sbanks
+ * @dyn_clock_off: values of the registers of the clock gating
+ * @qchannel_disable: value of the register that disables the Q channels
+ */
+struct abox_variant {
+	const struct abox_path *path;
+	struct snd_soc_dai_driver *dai;
+	const char *uaif_clk;
+	const struct abox_sbank *sbanks;
+	unsigned int num_sbanks;
+	u32 dyn_clock_off[3];
+	u32 qchannel_disable;
+};
+
+/**
  * struct abox - state of the ABOX audio block
  * @dev: the device
  * @regmap: registers of the block
  * @rproc: DSP that runs the firmware of the block
  * @cnt: clock of the counters of the block
  * @bclk: bit clock of the UAIF of the DAI
+ * @variant: what is specific to the SoC
  * @path: hardware that the DAI plays through
  * @lock: protects @tx_msg
  * @tx_msg: message that is sent to the firmware
@@ -50,6 +83,7 @@ struct abox {
 	struct rproc *rproc;
 	struct clk *cnt;
 	struct clk *bclk;
+	const struct abox_variant *variant;
 	const struct abox_path *path;
 
 	spinlock_t lock;	/* protects tx_msg */
