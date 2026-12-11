@@ -32,6 +32,8 @@ properties:
   compatible:
     enum:
       - samsung,exynos2400-cmu-aud
+      - samsung,exynos2400-cmu-g3d
+      - samsung,exynos2400-cmu-g3dcore
       - samsung,exynos2400-cmu-hsi1
       - samsung,exynos2400-cmu-peric0
       - samsung,exynos2400-cmu-peric1
@@ -108,6 +110,42 @@ allOf:
             - const: cpu
             - const: audif0
             - const: audif1
+
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: samsung,exynos2400-cmu-g3dcore
+
+    then:
+      properties:
+        clocks:
+          items:
+            - description: External reference clock (76.8 MHz)
+            - description: CMU_G3DCORE switch clock (from CMU_TOP)
+
+        clock-names:
+          items:
+            - const: oscclk
+            - const: switch
+
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: samsung,exynos2400-cmu-g3d
+
+    then:
+      properties:
+        clocks:
+          items:
+            - description: External reference clock (76.8 MHz)
+            - description: CMU_G3D NOC peripheral clock (from CMU_TOP)
+
+        clock-names:
+          items:
+            - const: oscclk
+            - const: nocp
 
   - if:
       properties:
