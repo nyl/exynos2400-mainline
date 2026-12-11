@@ -132,8 +132,6 @@ struct exynos_abox {
 
 	u32 *pgt;
 	dma_addr_t pgt_dma;
-	void *vss;
-	dma_addr_t vss_dma;
 
 	int irq;
 	struct completion boot_done;
@@ -521,20 +519,19 @@ static int abox_sysmmu_setup(struct exynos_abox *abox)
 {
 	resource_size_t map_size = min_t(resource_size_t, abox->dram_size,
 					 ABOX_DRAM_MAP_SIZE);
+	phys_addr_t vss_pa;
 	unsigned int i;
+
+	if (abox->dram_size < 0x2000000 + ABOX_VSS_SIZE)
+		return -ENOMEM;
 
 	abox->pgt = dma_alloc_coherent(abox->dev, ABOX_PGT_SIZE, &abox->pgt_dma,
 				       GFP_KERNEL);
 	if (!abox->pgt)
 		return -ENOMEM;
 
-	abox->vss = dma_alloc_coherent(abox->dev, ABOX_VSS_SIZE, &abox->vss_dma,
-				       GFP_KERNEL);
-	if (!abox->vss) {
-		dma_free_coherent(abox->dev, ABOX_PGT_SIZE, abox->pgt, abox->pgt_dma);
-		abox->pgt = NULL;
-		return -ENOMEM;
-	}
+	vss_pa = abox->dram_pa + 0x2000000;
+	memset_io(abox->dram + 0x2000000, 0, ABOX_VSS_SIZE);
 
 	for (i = 0; i < map_size / SZ_1M; i++)
 		abox->pgt[(ABOX_IOVA_DRAM >> 20) + i] =
@@ -542,7 +539,7 @@ static int abox_sysmmu_setup(struct exynos_abox *abox)
 
 	for (i = 0; i < ABOX_VSS_SIZE / SZ_1M; i++)
 		abox->pgt[(ABOX_IOVA_VSS >> 20) + i] =
-			((abox->vss_dma + (u64)i * SZ_1M) >> 4) | 2;
+			((vss_pa + (u64)i * SZ_1M) >> 4) | 2;
 
 	wmb();
 
@@ -569,10 +566,6 @@ static void abox_sysmmu_teardown(struct exynos_abox *abox)
 		writel(0, vm + ABOX_SYSMMU_CTRL);
 	}
 
-	if (abox->vss) {
-		dma_free_coherent(abox->dev, ABOX_VSS_SIZE, abox->vss, abox->vss_dma);
-		abox->vss = NULL;
-	}
 	if (abox->pgt) {
 		dma_free_coherent(abox->dev, ABOX_PGT_SIZE, abox->pgt, abox->pgt_dma);
 		abox->pgt = NULL;
