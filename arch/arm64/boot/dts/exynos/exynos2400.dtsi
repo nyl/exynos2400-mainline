@@ -1330,7 +1330,7 @@
 						 <&cmu_top_aud_noc>,
 						 <&cmu_aud CLK_MOUT_AUD_CPU_USER>,
 						 <&cmu_aud CLK_MOUT_AUD_NOC_USER>,
-						 <&cmu_aud CLK_MOUT_AUD_AUDIF0_USER>;
+						 <&xtcxo>;
 			power-domains = <&pd_aud>;
 		};
 
@@ -1349,18 +1349,14 @@
 			status = "disabled";
 		};
 
-		abox_uaif3: audio-controller@12050c60 {
-			compatible = "samsung,exynos2400-abox-uaif";
-			reg = <0x0 0x12050c60 0x0 0x20>,
-			      <0x0 0x12051500 0x0 0x100>,
-			      <0x0 0x12050200 0x0 0x50>,
-			      <0x0 0x1205b000 0x0 0x10>;
-			reg-names = "uaif", "rdma", "route", "sifsm";
-			clocks = <&cmu_aud CLK_GOUT_AUD_ABOX_BCLK_UAIF3>,
-				 <&cmu_aud CLK_GOUT_AUD_ABOX_BCLK_CNT>;
-			clock-names = "bclk", "cnt";
+		abox_audio: audio-controller@12050000 {
+			compatible = "samsung,exynos2400-abox-audio";
+			reg = <0x0 0x12050000 0x0 0x10000>;
+			clocks = <&cmu_aud CLK_GOUT_AUD_ABOX_BCLK_CNT>,
+				 <&cmu_aud CLK_GOUT_AUD_ABOX_BCLK_UAIF3>;
+			clock-names = "cnt", "uaif3";
 			samsung,rproc = <&abox>;
-			#sound-dai-cells = <0>;
+			#sound-dai-cells = <1>;
 			status = "disabled";
 		};
 

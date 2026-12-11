@@ -100,7 +100,7 @@
 		simple-audio-card,frame-master = <&sound_cpu>;
 
 		sound_cpu: simple-audio-card,cpu {
-			sound-dai = <&abox_uaif3>;
+			sound-dai = <&abox_audio 3>;
 		};
 
 		simple-audio-card,codec {
@@ -567,7 +567,7 @@
 	};
 };
 
-&abox_uaif3 {
+&abox_audio {
 	pinctrl-0 = <&aud_i2s3_bus>;
 	pinctrl-names = "default";
 	status = "okay";
