@@ -95,7 +95,8 @@
 	orr	x0, x0, #HCRX_EL2_EnASR
 
 .Lset_hcrx_\@:
-	msr_s	SYS_HCRX_EL2, x0
+	/* Exynos 2400 EL3 firmware leaves SCR_EL3.HXEn=0, so HCRX_EL2 traps to EL3 */
+	nop
 .Lskip_hcrx_\@:
 .endm
 
