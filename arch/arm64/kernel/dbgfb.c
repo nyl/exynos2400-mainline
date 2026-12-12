@@ -13,7 +13,6 @@
  * written is always cleared first.
  */
 #include <linux/console.h>
-#include <linux/delay.h>
 #include <linux/font.h>
 #include <linux/init.h>
 #include <linux/io.h>
@@ -204,6 +203,7 @@ static int dbgfb_kick_thread(void *unused)
 	void __iomem *wdt0 = ioremap(WDT_CL0_PHYS, 0x100);
 	void __iomem *wdt1 = ioremap(WDT_CL1_PHYS, 0x100);
 	void __iomem *decon = ioremap(DBGFB_DECON_PHYS, 0x100);
+	u64 next;
 
 	if (!decon)
 		return -ENOMEM;
@@ -216,7 +216,9 @@ static int dbgfb_kick_thread(void *unused)
 			dbgfb_wdt_reload(wdt1);
 		}
 
-		msleep(30);
+		next = read_sysreg(cntpct_el0) + 30 * (DBGFB_CNT_HZ / 1000);
+		while (read_sysreg(cntpct_el0) < next)
+			cond_resched();
 	}
 	return 0;
 }
