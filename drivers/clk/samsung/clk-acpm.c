@@ -88,6 +88,11 @@ static const struct acpm_clk_variant exynos2400_acpm_clks[] = {
 	ACPM_CLK("npu0"),
 	ACPM_CLK("npu1"),
 	ACPM_CLK("dsu"),
+	ACPM_CLK("cp_cpu"),
+	ACPM_CLK("cp"),
+	ACPM_CLK("aud"),
+	ACPM_CLK("cp_mcw"),
+	ACPM_CLK("g3d"),
 };
 
 static unsigned long bypass_acpm_exynos850_get_rate(struct clk_hw *hw,
