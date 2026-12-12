@@ -1014,8 +1014,24 @@
 		};
 
 		pmu_system_controller: system-controller@12860000 {
-			compatible = "samsung,exynos2400-pmu", "syscon";
+			compatible = "samsung,exynos2400-pmu", "simple-mfd", "syscon";
 			reg = <0x0 0x12860000 0x0 0x10000>;
+
+			poweroff: syscon-poweroff {
+				compatible = "syscon-poweroff";
+				offset = <0x3f90>; /* PS_HOLD_CONTROL */
+				mask = <0x00000100>;
+				value = <0x0>;
+			};
+
+			reboot-mode {
+				compatible = "syscon-reboot-mode";
+				offset = <0xbc>; /* INFORM, read by sboot on the next boot */
+				mode-normal = <0x12345600>;
+				mode-download = <0x12345601>;
+				mode-recovery = <0x12345604>;
+				mode-bootloader = <0x1234560d>;
+			};
 		};
 
 		pd_aud: power-domain@12861940 {
