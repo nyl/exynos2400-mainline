@@ -595,3 +595,11 @@
 		vddwlmx-supply = <&vreg_pmu_wlmx_0p85>;
 	};
 };
+
+/* HACK: keep the bootloader framebuffer visible, see exynos2400-decon-kick */
+&soc {
+	decon-kick@19100000 {
+		compatible = "samsung,exynos2400-decon-kick";
+		reg = <0x0 0x19100000 0x0 0x100>;
+	};
+};

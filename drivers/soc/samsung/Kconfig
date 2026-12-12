@@ -76,4 +76,14 @@ config EXYNOS_REGULATOR_COUPLER
 	bool "Exynos SoC Regulator Coupler" if COMPILE_TEST
 	depends on ARCH_EXYNOS || COMPILE_TEST
 
+config EXYNOS2400_DECON_KICK
+	tristate "HACK: Exynos2400 DECON command-mode refresher"
+	depends on ARCH_EXYNOS || COMPILE_TEST
+	help
+	  The bootloader leaves the DECON of the Exynos2400 in command mode,
+	  where it only sends a frame to the panel when it is triggered. Until
+	  there is a display driver, periodically trigger it so that the
+	  bootloader framebuffer (simple-framebuffer) is shown. Not for
+	  upstream.
+
 endif
