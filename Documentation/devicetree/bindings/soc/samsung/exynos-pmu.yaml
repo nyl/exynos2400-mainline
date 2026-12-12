@@ -46,6 +46,7 @@ properties:
           - const: syscon
       - items:
           - enum:
+              - samsung,exynos2400-pmu
               - samsung,exynos3250-pmu
               - samsung,exynos4210-pmu
               - samsung,exynos4212-pmu
