@@ -121,6 +121,10 @@ static int abox_pcm_open(struct snd_soc_component *component,
 		return ret;
 
 	snd_soc_set_runtime_hwparams(substream, &abox_pcm_hardware);
+	if (abox->tdm_slot_width == 16)
+		snd_pcm_hw_constraint_mask64(substream->runtime,
+					     SNDRV_PCM_HW_PARAM_FORMAT,
+					     SNDRV_PCM_FMTBIT_S16_LE);
 
 	abox->substream = substream;
 	abox->hw_ptr = 0;

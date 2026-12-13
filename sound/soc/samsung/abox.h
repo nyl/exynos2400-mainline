@@ -90,6 +90,8 @@ struct abox {
 
 	struct snd_pcm_substream *substream;
 	u32 hw_ptr;
+	unsigned int tdm_slots;
+	unsigned int tdm_slot_width;
 	bool booted;
 };
 

@@ -88,6 +88,17 @@ static void abox_uaif_shutdown(struct snd_pcm_substream *substream,
 	clk_disable_unprepare(abox->bclk);
 }
 
+static int abox_uaif_set_tdm_slot(struct snd_soc_dai *dai, unsigned int tx_mask,
+				  unsigned int rx_mask, int slots,
+				  int slot_width)
+{
+	struct abox *abox = snd_soc_dai_get_drvdata(dai);
+
+	abox->tdm_slots = slots;
+	abox->tdm_slot_width = slot_width;
+	return 0;
+}
+
 static int abox_uaif_hw_params(struct snd_pcm_substream *substream,
 			       struct snd_pcm_hw_params *params,
 			       struct snd_soc_dai *dai)
@@ -97,17 +108,20 @@ static int abox_uaif_hw_params(struct snd_pcm_substream *substream,
 	unsigned int uaif = ABOX_UAIF_BASE(path->uaif);
 	unsigned int width = params_physical_width(params);
 	unsigned int channels = params_channels(params);
+	unsigned int slots = abox->tdm_slots ? abox->tdm_slots : channels;
+	unsigned int slot_width = abox->tdm_slot_width ? abox->tdm_slot_width : width;
 	unsigned int format = abox_sample_format(width, channels);
 	u32 ctrl1;
 	int ret;
 
-	ret = clk_set_rate(abox->bclk, snd_soc_params_to_bclk(params));
+	ret = clk_set_rate(abox->bclk,
+			   (unsigned long)params_rate(params) * slots * slot_width);
 	if (ret)
 		return ret;
 
 	ctrl1 = FIELD_PREP(ABOX_UAIF_CTRL1_FORMAT, format) |
-		FIELD_PREP(ABOX_UAIF_CTRL1_SLOT_MAX, channels - 1) |
-		FIELD_PREP(ABOX_UAIF_CTRL1_SBIT_MAX, width - 1) |
+		FIELD_PREP(ABOX_UAIF_CTRL1_SLOT_MAX, slots - 1) |
+		FIELD_PREP(ABOX_UAIF_CTRL1_SBIT_MAX, slot_width - 1) |
 		FIELD_PREP(ABOX_UAIF_CTRL1_VALID_STR, width - 1) |
 		FIELD_PREP(ABOX_UAIF_CTRL1_VALID_END, width - 1);
 	regmap_update_bits(abox->regmap, uaif + ABOX_UAIF_CTRL1,
@@ -154,6 +168,7 @@ const struct snd_soc_dai_ops abox_uaif_dai_ops = {
 	.startup = abox_uaif_startup,
 	.shutdown = abox_uaif_shutdown,
 	.set_fmt = abox_uaif_set_fmt,
+	.set_tdm_slot = abox_uaif_set_tdm_slot,
 	.hw_params = abox_uaif_hw_params,
 	.mute_stream = abox_uaif_mute_stream,
 	.no_capture_mute = 1,
