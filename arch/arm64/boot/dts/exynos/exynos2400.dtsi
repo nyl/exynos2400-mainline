@@ -1022,6 +1022,16 @@
 				offset = <0x3f90>; /* PS_HOLD_CONTROL */
 				mask = <0x00000100>;
 				value = <0x0>;
+				/* PSCI SYSTEM_OFF ends up in download mode with a cable */
+				priority = <255>;
+			};
+
+			reboot: syscon-reboot {
+				compatible = "syscon-reboot";
+				offset = <0x3c00>; /* SYSTEM_CONFIGURATION */
+				value = <0x2>; /* SWRESET */
+				/* PSCI SYSTEM_RESET does not return on this firmware */
+				priority = <255>;
 			};
 
 			reboot-mode {
