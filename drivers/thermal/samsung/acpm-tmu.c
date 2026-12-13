@@ -78,6 +78,7 @@ struct acpm_tmu_priv {
 	struct acpm_handle *handle;
 	struct device *dev;
 	struct clk *clk;
+	struct mutex ipc_lock; /* serializes ACPM TMU IPC across sensors */
 	unsigned int mbox_chan_id;
 	unsigned int num_sensors;
 	int irq;
@@ -165,8 +166,10 @@ static int acpm_tmu_op_tz_control(struct acpm_tmu_sensor *sensor, bool on)
 	const struct acpm_tmu_ops *ops = &handle->ops->tmu;
 	int ret;
 
-	ret = ops->tz_control(handle, priv->mbox_chan_id, sensor->group->id,
-			      on);
+	scoped_guard(mutex, &priv->ipc_lock) {
+		ret = ops->tz_control(handle, priv->mbox_chan_id,
+				      sensor->group->id, on);
+	}
 	if (ret)
 		return ret;
 
@@ -232,8 +235,11 @@ static int acpm_tmu_get_temp(struct thermal_zone_device *tz, int *temp)
 		if (!sensor->enabled) {
 			ret = -ENODATA;
 		} else {
-			ret = ops->read_temp(handle, priv->mbox_chan_id,
-					     sensor->group->id, &acpm_temp);
+			scoped_guard(mutex, &priv->ipc_lock) {
+				ret = ops->read_temp(handle, priv->mbox_chan_id,
+						     sensor->group->id,
+						     &acpm_temp);
+			}
 		}
 	}
 
@@ -458,6 +464,7 @@ static int acpm_tmu_probe(struct platform_device *pdev)
 	priv->handle = acpm_handle;
 	priv->mbox_chan_id = data->mbox_chan_id;
 	priv->num_sensors = data->num_sensor_groups;
+	mutex_init(&priv->ipc_lock);
 
 	platform_set_drvdata(pdev, priv);
 
