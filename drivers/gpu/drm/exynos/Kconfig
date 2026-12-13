@@ -36,6 +36,15 @@ config DRM_EXYNOS7_DECON
 	help
 	  Choose this option if you want to use Exynos DECON for DRM.
 
+config DRM_EXYNOS2400_DECON
+	bool "DECON on Exynos2400"
+	depends on !FB_S3C
+	help
+	  Choose this option if you want to use Exynos2400 DECON for DRM.
+	  This enables the Display and Enhancement Controller (DECON) CRTC
+	  and primary plane support for Samsung Exynos2400 SoCs, driving
+	  panel scanout over MIPI-DSI via the Exynos DRM framework.
+
 config DRM_EXYNOS_MIXER
 	bool "Mixer"
 	help
@@ -58,7 +67,7 @@ config DRM_EXYNOS_DPI
 
 config DRM_EXYNOS_DSI
 	bool "MIPI-DSI host"
-	depends on DRM_EXYNOS_FIMD || DRM_EXYNOS5433_DECON || DRM_EXYNOS7_DECON
+	depends on DRM_EXYNOS_FIMD || DRM_EXYNOS5433_DECON || DRM_EXYNOS7_DECON || DRM_EXYNOS2400_DECON
 	select DRM_MIPI_DSI
 	select DRM_PANEL
 	select DRM_SAMSUNG_DSIM
