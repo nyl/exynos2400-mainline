@@ -672,4 +672,23 @@
 			};
 		};
 	};
+
+	sgpu: sgpu@22200000 {
+		compatible = "samsung-sgpu,samsung-sgpu";
+		reg = <0x0 0x22200000 0x0 0x100000>,
+		      <0x0 0x22300000 0x0 0x2000>,
+		      <0x0 0x220f0000 0x0 0x40000>,
+		      <0x0 0x220d0000 0x0 0x10000>,
+		      <0x0 0x22000000 0x0 0x2000>,
+		      <0x0 0x22040000 0x0 0x10000>;
+		reg-names = "gpu", "doorbell", "debug", "pwrctl", "sysreg", "htu";
+		interrupts = <GIC_SPI 0x184 IRQ_TYPE_LEVEL_HIGH>,
+			     <GIC_SPI 0x185 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "SGPU", "GPU-AFM";
+		flags = <0x1e>;
+		gl2acem_instances_count = <0x04>;
+		chip_revision = <0x2600200>;
+		dma-coherent;
+		power-domains = <&pd_g3dcore>;
+	};
 };
