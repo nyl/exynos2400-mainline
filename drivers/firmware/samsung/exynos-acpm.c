@@ -407,6 +407,7 @@ static int acpm_dequeue_by_polling(struct acpm_chan *achan,
 
 	dev_err(dev, "Timeout! ch:%u s:%u bitmap:%lx.\n",
 		achan->id, seqnum, achan->bitmap_seqnum[0]);
+	clear_bit_unlock(seqnum - 1, achan->bitmap_seqnum);
 
 	return -ETIME;
 }
