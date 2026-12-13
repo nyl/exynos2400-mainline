@@ -352,6 +352,30 @@ static const unsigned int exynos7870_reg_ofs[] = {
 	[DSIM_PHYTIMING2_REG] = 0xBC,
 };
 
+static const unsigned int exynos2400_reg_ofs[] = {
+	[DSIM_STATUS_REG] = 0x08,
+	[DSIM_SWRST_REG] = 0x04,
+	[DSIM_CLKCTRL_REG] = 0x20,
+	[DSIM_TIMEOUT_REG] = 0x14,
+	[DSIM_CONFIG_REG] = 0x18,
+	[DSIM_ESCMODE_REG] = 0x1c,
+	[DSIM_MDRESOL_REG] = 0x24,
+	[DSIM_MVPORCH_REG] = 0x28,
+	[DSIM_MHPORCH_REG] = 0x2c,
+	[DSIM_MSYNC_REG] = 0x30,
+	[DSIM_INTSRC_REG] = 0x50,
+	[DSIM_INTMSK_REG] = 0x54,
+	[DSIM_PKTHDR_REG] = 0x58,
+	[DSIM_PAYLOAD_REG] = 0x5c,
+	[DSIM_RXFIFO_REG] = 0x60,
+	[DSIM_FIFOCTRL_REG] = 0x64,
+	[DSIM_PLLCTRL_REG] = 0x94,
+	[DSIM_PHYCTRL_REG] = 0xa4,
+	[DSIM_PHYTIMING_REG] = 0xb4,
+	[DSIM_PHYTIMING1_REG] = 0xb8,
+	[DSIM_PHYTIMING2_REG] = 0xbc,
+};
+
 enum reg_value_idx {
 	RESET_TYPE,
 	PLL_TIMER,
@@ -553,6 +577,36 @@ static const struct samsung_dsim_driver_data exynos5_dsi_driver_data = {
 	.min_freq = 500,
 };
 
+static const struct samsung_dsim_driver_data exynos2400_dsi_driver_data = {
+	.reg_ofs = exynos2400_reg_ofs,
+	.plltmr_reg = 0xa0,
+	.has_legacy_status_reg = 1,
+	.has_clklane_stop = 1,
+	.clk_data = exynos5433_clk_bulk_data,
+	.num_clks = ARRAY_SIZE(exynos5433_clk_bulk_data),
+	.max_freq = 1500,
+	.wait_for_hdr_fifo = 0,
+	.wait_for_reset = 0,
+	.num_bits_resol = 12,
+	.video_mode_bit = 25,
+	.pll_stable_bit = 31,
+	.esc_clken_bit = 28,
+	.byte_clken_bit = 24,
+	.tx_req_hsclk_bit = 31,
+	.lane_esc_clk_bit = 19,
+	.lane_esc_data_offset = 20,
+	.pll_p_offset = 13,
+	.pll_m_offset = 4,
+	.pll_s_offset = 1,
+	.main_vsa_offset = 22,
+	.reg_values = exynos5433_reg_values,
+	.pll_fin_min = 6,
+	.pll_fin_max = 12,
+	.m_min = 41,
+	.m_max = 125,
+	.min_freq = 500,
+};
+
 static const struct samsung_dsim_driver_data exynos5433_dsi_driver_data = {
 	.reg_ofs = exynos5433_reg_ofs,
 	.plltmr_reg = 0xa0,
@@ -685,6 +739,7 @@ samsung_dsim_types[DSIM_TYPE_COUNT] = {
 	[DSIM_TYPE_EXYNOS5422] = &exynos5422_dsi_driver_data,
 	[DSIM_TYPE_EXYNOS5433] = &exynos5433_dsi_driver_data,
 	[DSIM_TYPE_EXYNOS7870] = &exynos7870_dsi_driver_data,
+	[DSIM_TYPE_EXYNOS2400] = &exynos2400_dsi_driver_data,
 	[DSIM_TYPE_IMX8MM] = &imx8mm_dsi_driver_data,
 	[DSIM_TYPE_IMX8MP] = &imx8mm_dsi_driver_data,
 };
@@ -1442,6 +1497,16 @@ static void samsung_dsim_transfer_start(struct samsung_dsim *dsi)
 
 		samsung_dsim_send_to_fifo(dsi, xfer);
 
+		if (dsi->plat_data->hw_type == DSIM_TYPE_EXYNOS2400 &&
+		    !xfer->rx_len && xfer->tx_done == xfer->packet.payload_length) {
+			udelay(50);
+			xfer->result = 0;
+			complete(&xfer->completed);
+			spin_lock_irqsave(&dsi->transfer_lock, flags);
+			list_del_init(&xfer->list);
+			continue;
+		}
+
 		if (xfer->packet.payload_length || xfer->rx_len)
 			return;
 
@@ -1621,6 +1686,12 @@ static int samsung_dsim_init(struct samsung_dsim *dsi)
 	if (dsi->state & DSIM_STATE_INITIALIZED)
 		return 0;
 
+	if (dsi->plat_data->hw_type == DSIM_TYPE_EXYNOS2400) {
+		samsung_dsim_write(dsi, DSIM_INTSRC_REG, 0xffffffff);
+		dsi->state |= DSIM_STATE_INITIALIZED;
+		return 0;
+	}
+
 	samsung_dsim_reset(dsi);
 	samsung_dsim_enable_irq(dsi);
 
@@ -1670,6 +1741,9 @@ static void samsung_dsim_atomic_enable(struct drm_bridge *bridge,
 				       struct drm_atomic_commit *state)
 {
 	struct samsung_dsim *dsi = bridge_to_dsi(bridge);
+
+	if (dsi->plat_data->hw_type == DSIM_TYPE_EXYNOS2400)
+		return;
 
 	samsung_dsim_set_display_mode(dsi);
 	samsung_dsim_set_display_enable(dsi, true);
