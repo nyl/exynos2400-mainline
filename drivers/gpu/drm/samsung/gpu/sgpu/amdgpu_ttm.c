@@ -1084,7 +1084,7 @@ static int amdgpu_ttm_tt_populate(struct ttm_device *bdev, struct ttm_tt *ttm,
 		return 0;
 	}
 
-	if (gtt && ttm->num_pages >= 256 && ttm->num_pages <= 8192) {
+	if (gtt && ttm->num_pages >= 64 && ttm->num_pages <= 8192) {
 		size_t sz = (size_t)ttm->num_pages << PAGE_SHIFT;
 
 		gtt->cma_vaddr = dma_alloc_wc(adev->dev, sz, &gtt->cma_dma_addr,
