@@ -12,6 +12,7 @@
 #include <linux/module.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/reboot.h>
 #include <linux/regmap.h>
 #include <linux/regulator/driver.h>
 #include <linux/regulator/of_regulator.h>
@@ -19,8 +20,16 @@
 /* Address of the ACPM channel and of the SPMI slave the firmware talks to. */
 #define S2MPS27_ACPM_CHAN_ID		2
 #define S2MPS27_SPMI_SID		0xd
-/* The regulators are in the PM1 block. */
+/* The regulators are in the PM1 block; WTSR/SMPL is in the RTC block. */
+#define S2MPS27_BASE_RTC		0x04
 #define S2MPS27_BASE_PM1		0x05
+
+#define S2MPS27_REG_RTC_WTSR_SMPL	0x01
+#define S2MPS27_WTSR_SMPL_MASK		GENMASK(7, 6)
+#define S2MPS27_REG_PM1_INST_ACOK	0x1f
+#define S2MPS27_INST_ACOK_MASK		BIT(2)
+#define S2MPS27_REG_PM1_INST_JIGON	0x20
+#define S2MPS27_INST_JIGON_MASK		BIT(7)
 
 #define S2MPS27_REG_BUCK_SR1_CTRL	0x21
 #define S2MPS27_REG_BUCK_SR1_OUT1	0x22
@@ -48,6 +57,7 @@
 #define S2MPS27_LDO_G3_STEP_UV		25000
 
 struct s2mps27 {
+	struct device *dev;
 	struct acpm_handle *acpm;
 };
 
@@ -172,6 +182,31 @@ static const struct regulator_desc s2mps27_regulators[] = {
 	S2MPS27_LDO(18, 1),
 };
 
+static int s2mps27_power_off_prepare(struct sys_off_data *data)
+{
+	struct s2mps27 *pmic = data->cb_data;
+
+	pmic->acpm->ops->pmic.update_reg(pmic->acpm, S2MPS27_ACPM_CHAN_ID,
+					 S2MPS27_BASE_RTC,
+					 S2MPS27_REG_RTC_WTSR_SMPL,
+					 S2MPS27_SPMI_SID, 0,
+					 S2MPS27_WTSR_SMPL_MASK);
+
+	pmic->acpm->ops->pmic.update_reg(pmic->acpm, S2MPS27_ACPM_CHAN_ID,
+					 S2MPS27_BASE_PM1,
+					 S2MPS27_REG_PM1_INST_ACOK,
+					 S2MPS27_SPMI_SID,
+					 S2MPS27_INST_ACOK_MASK,
+					 S2MPS27_INST_ACOK_MASK);
+	pmic->acpm->ops->pmic.update_reg(pmic->acpm, S2MPS27_ACPM_CHAN_ID,
+					 S2MPS27_BASE_PM1,
+					 S2MPS27_REG_PM1_INST_JIGON,
+					 S2MPS27_SPMI_SID,
+					 S2MPS27_INST_JIGON_MASK,
+					 S2MPS27_INST_JIGON_MASK);
+	return NOTIFY_DONE;
+}
+
 static int s2mps27_probe(struct platform_device *pdev)
 {
 	struct device *dev = &pdev->dev;
@@ -185,6 +220,7 @@ static int s2mps27_probe(struct platform_device *pdev)
 	if (!pmic)
 		return -ENOMEM;
 
+	pmic->dev = dev;
 	pmic->acpm = devm_acpm_get_by_node(dev, dev->parent->of_node);
 	if (IS_ERR(pmic->acpm))
 		return dev_err_probe(dev, PTR_ERR(pmic->acpm),
@@ -223,7 +259,10 @@ static int s2mps27_probe(struct platform_device *pdev)
 
 	of_node_put(regulators);
 
-	return 0;
+	return devm_register_sys_off_handler(dev,
+					     SYS_OFF_MODE_POWER_OFF_PREPARE,
+					     SYS_OFF_PRIO_DEFAULT,
+					     s2mps27_power_off_prepare, pmic);
 }
 
 static const struct of_device_id s2mps27_of_match[] = {
