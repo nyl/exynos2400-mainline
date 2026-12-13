@@ -38,19 +38,25 @@ static void s6e3fa7_panel_reset(struct s6e3fa7_panel *ctx)
 	usleep_range(10000, 11000);
 }
 
-static int s6e3fa7_panel_on(struct mipi_dsi_device *dsi)
+static int s6e3fa7_panel_on(struct s6e3fa7_panel *ctx)
 {
+	struct mipi_dsi_device *dsi = ctx->dsi;
 	struct mipi_dsi_multi_context dsi_ctx = { .dsi = dsi };
+
+	if (of_device_is_compatible(dsi->dev.of_node, "samsung,s6e3fae"))
+		return 0;
 
 	mipi_dsi_dcs_exit_sleep_mode_multi(&dsi_ctx);
 	mipi_dsi_msleep(&dsi_ctx, 120);
 	mipi_dsi_dcs_set_tear_on_multi(&dsi_ctx, MIPI_DSI_DCS_TEAR_MODE_VBLANK);
 
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf0, 0x5a, 0x5a);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf4,
-				     0xbb, 0x23, 0x19, 0x3a, 0x9f, 0x0f, 0x09, 0xc0,
-				     0x00, 0xb4, 0x37, 0x70, 0x79, 0x69);
-	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf0, 0xa5, 0xa5);
+	if (!of_device_is_compatible(dsi->dev.of_node, "samsung,s6e3fae")) {
+		mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf0, 0x5a, 0x5a);
+		mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf4,
+					     0xbb, 0x23, 0x19, 0x3a, 0x9f, 0x0f, 0x09, 0xc0,
+					     0x00, 0xb4, 0x37, 0x70, 0x79, 0x69);
+		mipi_dsi_dcs_write_seq_multi(&dsi_ctx, 0xf0, 0xa5, 0xa5);
+	}
 	mipi_dsi_dcs_write_seq_multi(&dsi_ctx, MIPI_DCS_WRITE_CONTROL_DISPLAY, 0x20);
 
 	mipi_dsi_dcs_set_display_on_multi(&dsi_ctx);
@@ -65,7 +71,7 @@ static int s6e3fa7_panel_prepare(struct drm_panel *panel)
 
 	s6e3fa7_panel_reset(ctx);
 
-	ret = s6e3fa7_panel_on(ctx->dsi);
+	ret = s6e3fa7_panel_on(ctx);
 	if (ret < 0)
 		gpiod_set_value_cansleep(ctx->reset_gpio, 1);
 
@@ -86,6 +92,9 @@ static int s6e3fa7_panel_disable(struct drm_panel *panel)
 	struct s6e3fa7_panel *ctx = to_s6e3fa7_panel(panel);
 	struct mipi_dsi_device *dsi = ctx->dsi;
 	struct mipi_dsi_multi_context dsi_ctx = { .dsi = dsi };
+
+	if (of_device_is_compatible(dsi->dev.of_node, "samsung,s6e3fae"))
+		return mipi_dsi_dcs_set_display_off(dsi);
 
 	mipi_dsi_dcs_set_display_off_multi(&dsi_ctx);
 	mipi_dsi_dcs_enter_sleep_mode_multi(&dsi_ctx);
@@ -108,12 +117,31 @@ static const struct drm_display_mode s6e3fa7_panel_mode = {
 	.height_mm = 127,
 };
 
+static const struct drm_display_mode s6e3fae_panel_mode = {
+	.clock = (1080 + 32 + 32 + 78) * (2340 + 16 + 4 + 8) * 120 / 1000,
+	.hdisplay = 1080,
+	.hsync_start = 1080 + 32,
+	.hsync_end = 1080 + 32 + 32,
+	.htotal = 1080 + 32 + 32 + 78,
+	.vdisplay = 2340,
+	.vsync_start = 2340 + 16,
+	.vsync_end = 2340 + 16 + 4,
+	.vtotal = 2340 + 16 + 4 + 8,
+	.width_mm = 65,
+	.height_mm = 142,
+};
+
 static int s6e3fa7_panel_get_modes(struct drm_panel *panel,
 				 struct drm_connector *connector)
 {
+	const struct drm_display_mode *desc_mode;
 	struct drm_display_mode *mode;
 
-	mode = drm_mode_duplicate(connector->dev, &s6e3fa7_panel_mode);
+	desc_mode = of_device_get_match_data(panel->dev);
+	if (!desc_mode)
+		desc_mode = &s6e3fa7_panel_mode;
+
+	mode = drm_mode_duplicate(connector->dev, desc_mode);
 	if (!mode)
 		return -ENOMEM;
 
@@ -191,7 +219,7 @@ static int s6e3fa7_panel_probe(struct mipi_dsi_device *dsi)
 	if (IS_ERR(ctx))
 		return PTR_ERR(ctx);
 
-	ctx->reset_gpio = devm_gpiod_get(dev, "reset", GPIOD_OUT_HIGH);
+	ctx->reset_gpio = devm_gpiod_get_optional(dev, "reset", GPIOD_OUT_HIGH);
 	if (IS_ERR(ctx->reset_gpio))
 		return dev_err_probe(dev, PTR_ERR(ctx->reset_gpio),
 				     "Failed to get reset-gpios\n");
@@ -225,7 +253,8 @@ static int s6e3fa7_panel_probe(struct mipi_dsi_device *dsi)
 }
 
 static const struct of_device_id s6e3fa7_panel_of_match[] = {
-	{ .compatible = "samsung,s6e3fa7-ams559nk06" },
+	{ .compatible = "samsung,s6e3fa7-ams559nk06", .data = &s6e3fa7_panel_mode },
+	{ .compatible = "samsung,s6e3fae", .data = &s6e3fae_panel_mode },
 	{ /* sentinel */ }
 };
 MODULE_DEVICE_TABLE(of, s6e3fa7_panel_of_match);
