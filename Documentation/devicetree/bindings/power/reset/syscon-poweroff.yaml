@@ -45,6 +45,13 @@ properties:
     $ref: /schemas/types.yaml#/definitions/uint32
     description: The poweroff value written to the poweroff register (32 bit access).
 
+  priority:
+    $ref: /schemas/types.yaml#/definitions/uint32
+    default: 0
+    description:
+      Priority of the power off handler. A firmware power off handler (such as
+      PSCI) has a priority of 224, set a higher value to run before it.
+
 required:
   - compatible
 
