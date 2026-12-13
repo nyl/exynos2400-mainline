@@ -596,10 +596,80 @@
 	};
 };
 
-/* HACK: keep the bootloader framebuffer visible, see exynos2400-decon-kick */
 &soc {
-	decon-kick@19100000 {
-		compatible = "samsung,exynos2400-decon-kick";
-		reg = <0x0 0x19100000 0x0 0x100>;
+	drmdecon0: decon@19100000 {
+		compatible = "samsung,exynos2400-decon";
+		reg = <0x0 0x19100000 0x0 0x10000>,
+		      <0x0 0x19900000 0x0 0x2000>;
+		reg-names = "main", "dma";
+		interrupts = <GIC_SPI 0x148 IRQ_TYPE_LEVEL_HIGH>;
+		interrupt-names = "frame_done";
+		status = "okay";
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				decon0_to_dsim0: endpoint {
+					remote-endpoint = <&dsim0_to_decon0>;
+				};
+			};
+		};
+	};
+
+	dsim_dummy_clk: clock-dsim-dummy {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <26000000>;
+	};
+
+	drmdsim0: dsi@190b0000 {
+		compatible = "samsung,exynos2400-mipi-dsi";
+		reg = <0x0 0x190b0000 0x0 0x10000>;
+		interrupts = <GIC_SPI 0x155 IRQ_TYPE_LEVEL_HIGH>;
+		clocks = <&dsim_dummy_clk>, <&dsim_dummy_clk>,
+			 <&dsim_dummy_clk>, <&dsim_dummy_clk>,
+			 <&dsim_dummy_clk>;
+		clock-names = "bus_clk", "sclk_mipi",
+			      "phyclk_mipidphy0_bitclkdiv8",
+			      "phyclk_mipidphy0_rxclkesc0",
+			      "sclk_rgb_vclk_to_dsim0";
+		samsung,pll-clock-frequency = <26000000>;
+		samsung,burst-clock-frequency = <896000000>;
+		samsung,esc-clock-frequency = <20000000>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+		status = "okay";
+
+		ports {
+			#address-cells = <1>;
+			#size-cells = <0>;
+
+			port@0 {
+				reg = <0>;
+				dsim0_to_decon0: endpoint {
+					remote-endpoint = <&decon0_to_dsim0>;
+				};
+			};
+
+			port@1 {
+				reg = <1>;
+				dsim0_to_panel: endpoint {
+					remote-endpoint = <&panel_to_dsim0>;
+				};
+			};
+		};
+
+		panel@0 {
+			compatible = "samsung,s6e3fae";
+			reg = <0>;
+			port {
+				panel_to_dsim0: endpoint {
+					remote-endpoint = <&dsim0_to_panel>;
+				};
+			};
+		};
 	};
 };
