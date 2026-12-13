@@ -14,7 +14,6 @@
 #include <linux/device.h>
 #include <linux/find.h>
 #include <linux/firmware/samsung/exynos-acpm-protocol.h>
-#include <linux/io.h>
 #include <linux/iopoll.h>
 #include <linux/ktime.h>
 #include <linux/mailbox/exynos-message.h>
@@ -26,6 +25,7 @@
 #include <linux/of_address.h>
 #include <linux/of_platform.h>
 #include <linux/platform_device.h>
+#include <linux/reboot.h>
 #include <linux/slab.h>
 #include <linux/types.h>
 
@@ -35,6 +35,7 @@
 #include "exynos-acpm-tmu.h"
 
 #define ACPM_PROTOCOL_SEQNUM		GENMASK(21, 16)
+#define ACPM_PROTOCOL_STOP		BIT(22)
 
 #define ACPM_POLL_TIMEOUT_US		(100 * USEC_PER_MSEC)
 #define ACPM_TX_TIMEOUT_US		500000
@@ -228,6 +229,9 @@ struct acpm_info {
  * @ops:		protocol operations exposed to the clients.
  * @chan_shmem_size:	size of one channel descriptor in SRAM.
  * @get_chan_params:	parses one channel descriptor.
+ * @stop_on_poweroff:	whether the firmware has to be told to stop before the
+ *			system powers off or restarts.
+ * @stop_chan_id:	channel used to send the stop request.
  */
 struct acpm_match_data {
 	loff_t initdata_base;
@@ -236,6 +240,8 @@ struct acpm_match_data {
 	size_t chan_shmem_size;
 	void (*get_chan_params)(struct acpm_chan *achan,
 				void __iomem *chan_shmem);
+	bool stop_on_poweroff;
+	unsigned int stop_chan_id;
 };
 
 #define client_to_acpm_chan(c) container_of(c, struct acpm_chan, cl)
@@ -789,6 +795,30 @@ static void acpm_clk_pdev_unregister(void *data)
 static const struct acpm_ops exynos_acpm_driver_ops = ACPM_OPS(false);
 static const struct acpm_ops exynos_acpm_spmi_driver_ops = ACPM_OPS(true);
 
+/*
+ * The firmware keeps managing the PMIC until it is told to stop. Without this
+ * the PMIC records a watchdog reset instead of a clean power off or restart,
+ * and the bootloader then refuses to boot in charging mode when a charger is
+ * plugged.
+ */
+static int acpm_stop_firmware(struct sys_off_data *data)
+{
+	const struct acpm_match_data *match_data = data->cb_data;
+	struct acpm_info *acpm = dev_get_drvdata(data->dev);
+	struct acpm_xfer xfer = {0};
+	u32 cmd[4] = {0};
+	int ret;
+
+	cmd[0] = ACPM_PROTOCOL_STOP;
+	acpm_set_xfer(&xfer, cmd, ARRAY_SIZE(cmd), match_data->stop_chan_id,
+		      true);
+
+	ret = acpm_do_xfer(&acpm->handle, &xfer);
+	if (ret)
+		dev_warn(acpm->dev, "Failed to stop the firmware: %d\n", ret);
+	return NOTIFY_DONE;
+}
+
 static int acpm_probe(struct platform_device *pdev)
 {
 	const struct acpm_match_data *match_data;
@@ -832,6 +862,26 @@ static int acpm_probe(struct platform_device *pdev)
 	acpm->handle.ops = match_data->ops;
 
 	platform_set_drvdata(pdev, acpm);
+
+	if (match_data->stop_on_poweroff) {
+		ret = devm_register_sys_off_handler(dev,
+						    SYS_OFF_MODE_POWER_OFF_PREPARE,
+						    SYS_OFF_PRIO_DEFAULT,
+						    acpm_stop_firmware,
+						    (void *)match_data);
+		if (ret)
+			return dev_err_probe(dev, ret,
+					     "Failed to register the power off handler.\n");
+
+		ret = devm_register_sys_off_handler(dev,
+						    SYS_OFF_MODE_RESTART_PREPARE,
+						    SYS_OFF_PRIO_DEFAULT,
+						    acpm_stop_firmware,
+						    (void *)match_data);
+		if (ret)
+			return dev_err_probe(dev, ret,
+					     "Failed to register the restart handler.\n");
+	}
 
 	if (!match_data->acpm_clk_dev_name)
 		return devm_of_platform_populate(dev);
@@ -984,6 +1034,8 @@ static const struct acpm_match_data acpm_exynos2400_acpm = {
 	.ops = &exynos_acpm_spmi_driver_ops,
 	.chan_shmem_size = sizeof(struct acpm_chan_shmem_compact),
 	.get_chan_params = acpm_chan_shmem_get_params_compact,
+	.stop_on_poweroff = true,
+	.stop_chan_id = 4,
 };
 
 static const struct acpm_match_data acpm_exynos2400_esca = {
@@ -991,6 +1043,8 @@ static const struct acpm_match_data acpm_exynos2400_esca = {
 	.ops = &exynos_acpm_driver_ops,
 	.chan_shmem_size = sizeof(struct acpm_chan_shmem_compact),
 	.get_chan_params = acpm_chan_shmem_get_params_compact,
+	.stop_on_poweroff = true,
+	.stop_chan_id = 0,
 };
 
 static const struct of_device_id acpm_match[] = {
