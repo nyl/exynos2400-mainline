@@ -11,6 +11,7 @@
 
 #include <linux/bitfield.h>
 #include <linux/io.h>
+#include <linux/moduleparam.h>
 #include <linux/regmap.h>
 #include <linux/remoteproc.h>
 #include <linux/remoteproc/exynos_abox.h>
@@ -20,6 +21,10 @@
 
 #include "abox.h"
 #include "abox-reg.h"
+
+static bool direct_rdma;
+module_param(direct_rdma, bool, 0644);
+MODULE_PARM_DESC(direct_rdma, "Drive ABOX RDMA directly without Calliope DSP");
 
 /* The DSP maps the buffer in sections of this size and needs it aligned to it */
 #define ABOX_PCM_BUFFER_SIZE	SZ_1M
@@ -92,6 +97,33 @@ void abox_pcm_unregister_ipc(struct abox *abox)
 				    abox_pcm_ipc_handler);
 }
 
+static enum hrtimer_restart abox_pcm_period_timer(struct hrtimer *timer)
+{
+	struct abox *abox = container_of(timer, struct abox, period_timer);
+	struct snd_pcm_substream *substream = READ_ONCE(abox->substream);
+	unsigned int rdma = ABOX_RDMA_BASE(abox->path->rdma);
+	unsigned int status, addr;
+
+	if (!substream)
+		return HRTIMER_NORESTART;
+
+	regmap_read(abox->regmap, rdma + ABOX_RDMA_STATUS, &status);
+	if (status & ABOX_RDMA_STATUS_PROGRESS) {
+		u64 cur;
+
+		regmap_read(abox->regmap, rdma + ABOX_RDMA_STATUS_ADD, &addr);
+		cur = (u64)FIELD_GET(ABOX_RDMA_STATUS_ADD_ADDR, addr) << 4;
+		if (cur >= abox->buf_iova &&
+		    cur - abox->buf_iova < ABOX_PCM_BUFFER_SIZE)
+			abox->hw_ptr = cur - abox->buf_iova;
+	}
+
+	snd_pcm_period_elapsed(substream);
+	hrtimer_forward_now(timer, abox->period_ns);
+
+	return HRTIMER_RESTART;
+}
+
 static int abox_pcm_new(struct snd_soc_component *component,
 			struct snd_soc_pcm_runtime *rtd)
 {
@@ -110,15 +142,26 @@ static int abox_pcm_open(struct snd_soc_component *component,
 	    !IS_ALIGNED(dmab->addr, SZ_1M))
 		return -ENOMEM;
 
-	ret = abox_start_dsp(abox);
-	if (ret)
-		return ret;
+	abox->use_direct_rdma = direct_rdma || !abox->rproc;
 
-	abox->buf_iova = ABOX_IOVA_RDMA_BUFFER(abox->path->rdma);
-	ret = abox_map_buffer(abox->rproc, abox->buf_iova, dmab->addr,
-			      ABOX_PCM_BUFFER_SIZE);
-	if (ret)
-		return ret;
+	if (abox->use_direct_rdma) {
+		if (dmab->addr > U32_MAX)
+			return -ENOMEM;
+		abox_init_hw(abox);
+		abox->buf_iova = (u32)dmab->addr;
+		hrtimer_setup(&abox->period_timer, abox_pcm_period_timer,
+			      CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+	} else {
+		ret = abox_start_dsp(abox);
+		if (ret)
+			return ret;
+
+		abox->buf_iova = ABOX_IOVA_RDMA_BUFFER(abox->path->rdma);
+		ret = abox_map_buffer(abox->rproc, abox->buf_iova, dmab->addr,
+				      ABOX_PCM_BUFFER_SIZE);
+		if (ret)
+			return ret;
+	}
 
 	snd_soc_set_runtime_hwparams(substream, &abox_pcm_hardware);
 	if (abox->tdm_slot_width == 16)
@@ -128,6 +171,9 @@ static int abox_pcm_open(struct snd_soc_component *component,
 
 	abox->substream = substream;
 	abox->hw_ptr = 0;
+
+	if (abox->use_direct_rdma)
+		return 0;
 
 	ret = abox_pcm_send(abox, ABOX_PCM_OPEN, 0, 0, 0, 0);
 	if (ret)
@@ -140,6 +186,12 @@ static int abox_pcm_close(struct snd_soc_component *component,
 			  struct snd_pcm_substream *substream)
 {
 	struct abox *abox = snd_soc_component_get_drvdata(component);
+
+	if (abox->use_direct_rdma) {
+		abox->substream = NULL;
+		hrtimer_cancel(&abox->period_timer);
+		return 0;
+	}
 
 	abox_pcm_send(abox, ABOX_PCM_CLOSE, 0, 0, 0, 0);
 	abox_unmap_buffer(abox->rproc, abox->buf_iova, ABOX_PCM_BUFFER_SIZE);
@@ -167,6 +219,31 @@ static int abox_pcm_hw_params(struct snd_soc_component *component,
 			   ABOX_RDMA_BIT_CTRL_DST_BIT_WIDTH,
 			   FIELD_PREP(ABOX_RDMA_BIT_CTRL_DST_BIT_WIDTH, bytes - 1));
 
+	if (abox->use_direct_rdma) {
+		regmap_update_bits(abox->regmap, rdma + ABOX_RDMA_CTRL,
+				   ABOX_RDMA_CTRL_AXCACHE |
+				   ABOX_RDMA_CTRL_FORMAT,
+				   FIELD_PREP(ABOX_RDMA_CTRL_AXCACHE, 0xf) |
+				   FIELD_PREP(ABOX_RDMA_CTRL_FORMAT, 0x9));
+		regmap_write(abox->regmap, rdma + ABOX_RDMA_BUF_STR,
+			     abox->buf_iova);
+		regmap_write(abox->regmap, rdma + ABOX_RDMA_BUF_END,
+			     abox->buf_iova + params_buffer_bytes(params));
+		regmap_write(abox->regmap, rdma + ABOX_RDMA_BUF_OFFSET,
+			     params_period_bytes(params));
+		regmap_write(abox->regmap, rdma + ABOX_RDMA_STR_POINT,
+			     abox->buf_iova);
+		regmap_write(abox->regmap, ABOX_SPUS_CTRL_MIXP_FORMAT, 0x00090009);
+		regmap_write(abox->regmap, ABOX_SPUS_CTRL_SIFS_CH_CTRL0,
+			     ABOX_SIFS_CH_EN(abox->path->sifs) |
+			     (params_channels(params) - 1));
+		regmap_write(abox->regmap, ABOX_SPUS_CTRL_SIFS_CH_SEL0, 0x3);
+		abox->period_ns = ns_to_ktime(div_u64((u64)params_period_size(params) *
+						      NSEC_PER_SEC,
+						      params_rate(params)));
+		return 0;
+	}
+
 	ret = abox_pcm_send(abox, ABOX_PCM_CONFIG, abox->buf_iova,
 			    params_period_bytes(params), params_periods(params), 0);
 	if (ret)
@@ -193,6 +270,9 @@ static int abox_pcm_prepare(struct snd_soc_component *component,
 			   ABOX_SIFSM_CTRL_ENABLE);
 
 	abox->hw_ptr = 0;
+	if (abox->use_direct_rdma)
+		return 0;
+
 	return abox_pcm_send(abox, ABOX_PCM_PREPARE, 0, 0, 0, 0);
 }
 
@@ -200,6 +280,30 @@ static int abox_pcm_trigger(struct snd_soc_component *component,
 			    struct snd_pcm_substream *substream, int cmd)
 {
 	struct abox *abox = snd_soc_component_get_drvdata(component);
+	unsigned int rdma = ABOX_RDMA_BASE(abox->path->rdma);
+
+	if (abox->use_direct_rdma) {
+		switch (cmd) {
+		case SNDRV_PCM_TRIGGER_START:
+		case SNDRV_PCM_TRIGGER_RESUME:
+		case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
+			regmap_update_bits(abox->regmap, rdma + ABOX_RDMA_CTRL,
+					   ABOX_RDMA_CTRL_ENABLE,
+					   ABOX_RDMA_CTRL_ENABLE);
+			hrtimer_start(&abox->period_timer, abox->period_ns,
+				      HRTIMER_MODE_REL);
+			return 0;
+		case SNDRV_PCM_TRIGGER_STOP:
+		case SNDRV_PCM_TRIGGER_SUSPEND:
+		case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
+			hrtimer_try_to_cancel(&abox->period_timer);
+			regmap_update_bits(abox->regmap, rdma + ABOX_RDMA_CTRL,
+					   ABOX_RDMA_CTRL_ENABLE, 0);
+			return 0;
+		default:
+			return -EINVAL;
+		}
+	}
 
 	switch (cmd) {
 	case SNDRV_PCM_TRIGGER_START:

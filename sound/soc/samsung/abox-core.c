@@ -87,6 +87,7 @@ static const struct regmap_config abox_regmap_config = {
 	.wr_table = &abox_regmap_table,
 	.volatile_table = &abox_regmap_table,
 	.cache_type = REGCACHE_NONE,
+	.fast_io = true,
 };
 
 int abox_send_config(struct abox *abox, u32 msgtype, u32 param1, u32 param2)
@@ -95,6 +96,9 @@ int abox_send_config(struct abox *abox, u32 msgtype, u32 param1, u32 param2)
 		.ipcid = ABOX_IPC_ABOX_CONFIG,
 	};
 
+	if (!abox->rproc || abox->use_direct_rdma)
+		return 0;
+
 	msg.system.msgtype = msgtype;
 	msg.system.param1 = param1;
 	msg.system.param2 = param2;
@@ -102,11 +106,14 @@ int abox_send_config(struct abox *abox, u32 msgtype, u32 param1, u32 param2)
 	return abox_ipc_send(abox->rproc, &msg, sizeof(msg));
 }
 
-static void abox_init_hw(struct abox *abox)
+void abox_init_hw(struct abox *abox)
 {
 	const struct abox_variant *variant = abox->variant;
 	const struct abox_path *path = abox->path;
 	int i;
+
+	if (abox->hw_init)
+		return;
 
 	regmap_write(abox->regmap, ABOX_DYN_CLOCK_OFF0, variant->dyn_clock_off[0]);
 	regmap_write(abox->regmap, ABOX_DYN_CLOCK_OFF1, variant->dyn_clock_off[1]);
@@ -129,6 +136,7 @@ static void abox_init_hw(struct abox *abox)
 			   ABOX_ROUTE_UAIF_SPK_SIFS(path->sifs) << (8 * path->uaif));
 
 	regmap_write(abox->regmap, ABOX_SPUS_CTRL_SIFS_CNT0, 0);
+	abox->hw_init = true;
 }
 
 int abox_start_dsp(struct abox *abox)
@@ -156,6 +164,8 @@ static void abox_put_rproc(void *data)
 {
 	struct abox *abox = data;
 
+	if (!abox->rproc)
+		return;
 	abox_pcm_unregister_ipc(abox);
 	if (abox->booted)
 		rproc_shutdown(abox->rproc);
@@ -175,7 +185,7 @@ static int abox_probe(struct platform_device *pdev)
 		return -ENOMEM;
 
 	abox->dev = dev;
-	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(36));
+	ret = dma_set_mask_and_coherent(dev, DMA_BIT_MASK(32));
 	if (ret)
 		return ret;
 
@@ -200,24 +210,27 @@ static int abox_probe(struct platform_device *pdev)
 		return dev_err_probe(dev, PTR_ERR(abox->bclk), "failed to get the UAIF clock\n");
 
 	rproc_np = of_parse_phandle(dev->of_node, "samsung,rproc", 0);
-	if (!rproc_np)
-		return dev_err_probe(dev, -EINVAL, "no samsung,rproc\n");
-	abox->rproc = rproc_get_by_phandle(rproc_np->phandle);
-	of_node_put(rproc_np);
-	if (!abox->rproc)
-		return dev_err_probe(dev, -EPROBE_DEFER, "the DSP is not ready\n");
+	if (rproc_np) {
+		abox->rproc = rproc_get_by_phandle(rproc_np->phandle);
+		of_node_put(rproc_np);
+		if (!abox->rproc)
+			return dev_err_probe(dev, -EPROBE_DEFER,
+					     "the DSP is not ready\n");
+	}
 
 	platform_set_drvdata(pdev, abox);
 
-	ret = abox_pcm_register_ipc(abox);
-	if (ret) {
-		rproc_put(abox->rproc);
-		return ret;
-	}
+	if (abox->rproc) {
+		ret = abox_pcm_register_ipc(abox);
+		if (ret) {
+			rproc_put(abox->rproc);
+			return ret;
+		}
 
-	ret = devm_add_action_or_reset(dev, abox_put_rproc, abox);
-	if (ret)
-		return ret;
+		ret = devm_add_action_or_reset(dev, abox_put_rproc, abox);
+		if (ret)
+			return ret;
+	}
 
 	return devm_snd_soc_register_component(dev, &abox_pcm_component, abox->variant->dai, 1);
 }

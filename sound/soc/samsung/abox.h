@@ -9,6 +9,7 @@
 #define __SND_SOC_EXYNOS_ABOX_H
 
 #include <linux/clk.h>
+#include <linux/hrtimer.h>
 #include <linux/regmap.h>
 #include <linux/remoteproc/exynos_abox.h>
 #include <linux/spinlock.h>
@@ -93,6 +94,10 @@ struct abox {
 	unsigned int tdm_slots;
 	unsigned int tdm_slot_width;
 	bool booted;
+	bool hw_init;
+	bool use_direct_rdma;
+	struct hrtimer period_timer;
+	ktime_t period_ns;
 };
 
 extern const struct snd_soc_component_driver abox_pcm_component;
@@ -101,6 +106,7 @@ extern const struct snd_soc_dai_ops abox_uaif_dai_ops;
 int abox_pcm_register_ipc(struct abox *abox);
 void abox_pcm_unregister_ipc(struct abox *abox);
 int abox_send_config(struct abox *abox, u32 msgtype, u32 param1, u32 param2);
+void abox_init_hw(struct abox *abox);
 int abox_start_dsp(struct abox *abox);
 
 #endif /* __SND_SOC_EXYNOS_ABOX_H */
