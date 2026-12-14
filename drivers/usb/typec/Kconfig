@@ -152,6 +152,17 @@ config TYPEC_CIX_PD
 	  If you choose to build this driver as a dynamically linked module, the
 	  module will be called cix_pd.ko.
 
+config TYPEC_MAX77775
+	tristate "Maxim MAX77775/MAX77705 USBC Type-C & PD driver"
+	depends on MFD_MAX77705 && I2C
+	depends on USB_ROLE_SWITCH
+	help
+	  Say Y or M here to enable Type-C, USB-PD, and role switching support
+	  for Maxim MAX77775 / MAX77705 companion PMICs.
+
+	  If you choose to build this driver as a dynamically linked module, the
+	  module will be called max77775_usbc.ko.
+
 source "drivers/usb/typec/mux/Kconfig"
 
 source "drivers/usb/typec/altmodes/Kconfig"

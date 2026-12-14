@@ -15,10 +15,15 @@
 #include <linux/regmap.h>
 #include <linux/of.h>
 
+static const struct resource max77705_usbc_resources[] = {
+	DEFINE_RES_IRQ_NAMED(3, "usbc"),
+};
+
 static const struct mfd_cell max77705_devs[] = {
 	MFD_CELL_OF("max77705-rgb", NULL, NULL, 0, 0, "maxim,max77705-rgb"),
 	MFD_CELL_OF("max77705-charger", NULL, NULL, 0, 0, "maxim,max77705-charger"),
 	MFD_CELL_OF("max77705-haptic", NULL, NULL, 0, 0, "maxim,max77705-haptic"),
+	MFD_CELL_OF("max77705-usbc", max77705_usbc_resources, NULL, 0, 0, "maxim,max77705-usbc"),
 };
 
 static const struct regmap_range max77705_readable_ranges[] = {

@@ -13,6 +13,7 @@
 #include <linux/mfd/max77693-common.h>
 #include <linux/mfd/max77705-private.h>
 #include <linux/power/max77705_charger.h>
+#include <linux/regulator/driver.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <linux/power_supply.h>
@@ -599,6 +600,51 @@ err:
 
 }
 
+static int max77705_otg_vbus_enable(struct regulator_dev *rdev)
+{
+	struct max77705_charger_data *chg = rdev_get_drvdata(rdev);
+
+	return regmap_field_write(chg->rfield[MAX77705_MODE],
+				  MAX77705_OTG_CTRL | MAX77705_BUCK_MASK);
+}
+
+static int max77705_otg_vbus_disable(struct regulator_dev *rdev)
+{
+	struct max77705_charger_data *chg = rdev_get_drvdata(rdev);
+
+	return regmap_field_write(chg->rfield[MAX77705_MODE],
+				  MAX77705_CHG_MASK | MAX77705_BUCK_MASK);
+}
+
+static int max77705_otg_vbus_is_enabled(struct regulator_dev *rdev)
+{
+	struct max77705_charger_data *chg = rdev_get_drvdata(rdev);
+	unsigned int val;
+	int ret;
+
+	ret = regmap_field_read(chg->rfield[MAX77705_MODE], &val);
+	if (ret)
+		return ret;
+
+	return !!(val & MAX77705_OTG_MASK);
+}
+
+static const struct regulator_ops max77705_otg_vbus_ops = {
+	.enable = max77705_otg_vbus_enable,
+	.disable = max77705_otg_vbus_disable,
+	.is_enabled = max77705_otg_vbus_is_enabled,
+};
+
+static const struct regulator_desc max77705_otg_vbus_desc = {
+	.name = "max77705-otg-vbus",
+	.of_match = "otg-vbus",
+	.type = REGULATOR_VOLTAGE,
+	.owner = THIS_MODULE,
+	.ops = &max77705_otg_vbus_ops,
+	.fixed_uV = 5000000,
+	.n_voltages = 1,
+};
+
 static int max77705_charger_probe(struct i2c_client *i2c)
 {
 	struct power_supply_config pscfg = {};
@@ -678,6 +724,20 @@ static int max77705_charger_probe(struct i2c_client *i2c)
 	ret = max77705_charger_enable(chg);
 	if (ret)
 		return dev_err_probe(dev, ret, "failed to enable charge\n");
+
+	if (IS_ENABLED(CONFIG_REGULATOR)) {
+		struct regulator_config rcfg = {
+			.dev = dev,
+			.driver_data = chg,
+		};
+		struct regulator_dev *rdev;
+
+		rdev = devm_regulator_register(dev, &max77705_otg_vbus_desc,
+					       &rcfg);
+		if (IS_ERR(rdev))
+			dev_warn(dev, "failed to register otg-vbus regulator: %ld\n",
+				 PTR_ERR(rdev));
+	}
 
 	return devm_add_action_or_reset(dev, max77705_charger_disable, chg);
 }

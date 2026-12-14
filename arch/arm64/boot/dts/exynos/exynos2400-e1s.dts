@@ -291,12 +291,21 @@
 };
 
 &usb {
+	vdd33-supply = <&vreg_usb_3v3>;
+	vdd10-supply = <&vreg_usb_vdda12>;
 	status = "okay";
 };
 
 &usbdrd_dwc3 {
-	dr_mode = "peripheral";
+	dr_mode = "otg";
+	usb-role-switch;
 	maximum-speed = "high-speed";
+
+	port {
+		usbdrd_dwc3_ep: endpoint {
+			remote-endpoint = <&usb_con_ep>;
+		};
+	};
 };
 
 &pinctrl_peric1 {
@@ -390,6 +399,25 @@
 		#interrupt-cells = <1>;
 		pinctrl-0 = <&pmic_irq>;
 		pinctrl-names = "default";
+
+		usbc {
+			compatible = "maxim,max77705-usbc";
+			vbus-supply = <&max77705_otg_vbus>;
+
+			connector {
+				compatible = "usb-c-connector";
+				label = "USB-C";
+				power-role = "dual";
+				data-role = "dual";
+				try-power-role = "sink";
+
+				port {
+					usb_con_ep: endpoint {
+						remote-endpoint = <&usbdrd_dwc3_ep>;
+					};
+				};
+			};
+		};
 	};
 
 	max77705_charger: charger@69 {
