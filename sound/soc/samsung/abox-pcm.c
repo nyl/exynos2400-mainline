@@ -22,7 +22,7 @@
 #include "abox.h"
 #include "abox-reg.h"
 
-static bool direct_rdma = true;
+static bool direct_rdma;
 module_param(direct_rdma, bool, 0644);
 MODULE_PARM_DESC(direct_rdma, "Drive ABOX RDMA directly without Calliope DSP");
 
