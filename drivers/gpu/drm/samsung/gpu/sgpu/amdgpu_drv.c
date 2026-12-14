@@ -1070,6 +1070,8 @@ static int amdgpu_pmops_runtime_suspend(struct device *dev)
 	return 0;
 }
 
+static int sgpu_exynos_power_on(struct device *dev);
+
 static int amdgpu_pmops_runtime_resume(struct device *dev)
 {
 	struct drm_device *drm_dev = dev_get_drvdata(dev);
@@ -1080,6 +1082,10 @@ static int amdgpu_pmops_runtime_resume(struct device *dev)
 		return 0;
 
 	SGPU_LOG(adev, DMSG_INFO, DMSG_POWER, "runtime resume start");
+
+	ret = sgpu_exynos_power_on(dev);
+	if (ret)
+		dev_err(dev, "sgpu_exynos_power_on failed on resume: %d\n", ret);
 
 	ret = amdgpu_device_resume(drm_dev, false);
 	drm_kms_helper_poll_enable(drm_dev);
@@ -1427,9 +1433,14 @@ retry_init:
 		goto err_kms_uninit;
 	}
 
+	if (adev->runpm)
+		pm_runtime_put_autosuspend(&pdev->dev);
+
 	return 0;
 
 err_kms_uninit:
+	if (adev->runpm)
+		pm_runtime_put_noidle(&pdev->dev);
 	return ret;
 }
 
