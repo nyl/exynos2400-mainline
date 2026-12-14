@@ -93,18 +93,43 @@
 	};
 
 	sound {
-		compatible = "simple-audio-card";
-		simple-audio-card,name = "Samsung Galaxy S24";
-		simple-audio-card,format = "dsp_a";
-		simple-audio-card,bitclock-master = <&sound_cpu>;
-		simple-audio-card,frame-master = <&sound_cpu>;
+		compatible = "audio-graph-card2";
+		label = "Samsung Galaxy S24";
+		links = <&abox_uaif3_port>;
 
-		sound_cpu: simple-audio-card,cpu {
-			sound-dai = <&abox_audio 3>;
-		};
+		multi {
+			#address-cells = <1>;
+			#size-cells = <0>;
 
-		simple-audio-card,codec {
-			sound-dai = <&cs35l43_bot>, <&cs35l43_rcv>;
+			ports@0 {
+				reg = <0>;
+				#address-cells = <1>;
+				#size-cells = <0>;
+
+				port@0 {
+					reg = <0>;
+
+					spk_multi_ep: endpoint {
+						remote-endpoint = <&abox_uaif3_ep>;
+					};
+				};
+
+				port@1 {
+					reg = <1>;
+
+					spk_bot_ep: endpoint {
+						remote-endpoint = <&cs35l43_bot_ep>;
+					};
+				};
+
+				port@2 {
+					reg = <2>;
+
+					spk_rcv_ep: endpoint {
+						remote-endpoint = <&cs35l43_rcv_ep>;
+					};
+				};
+			};
 		};
 	};
 
@@ -315,6 +340,15 @@
 		sound-name-prefix = "Bottom";
 		cirrus,boost-peak-milliamp = <4000>;
 		cirrus,asp-sdout-hiz-ctrl = <3>;
+
+		port {
+			cs35l43_bot_ep: endpoint {
+				dai-tdm-slot-num = <2>;
+				dai-tdm-slot-width = <16>;
+				dai-tdm-slot-rx-mask = <1 0>;
+				remote-endpoint = <&spk_bot_ep>;
+			};
+		};
 	};
 
 	/* Receiver */
@@ -329,6 +363,15 @@
 		sound-name-prefix = "Receiver";
 		cirrus,boost-peak-milliamp = <4100>;
 		cirrus,asp-sdout-hiz-ctrl = <3>;
+
+		port {
+			cs35l43_rcv_ep: endpoint {
+				dai-tdm-slot-num = <2>;
+				dai-tdm-slot-width = <16>;
+				dai-tdm-slot-rx-mask = <0 1>;
+				remote-endpoint = <&spk_rcv_ep>;
+			};
+		};
 	};
 };
 
@@ -571,6 +614,24 @@
 	pinctrl-0 = <&aud_i2s3_bus>;
 	pinctrl-names = "default";
 	status = "okay";
+
+	ports {
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		abox_uaif3_port: port@3 {
+			reg = <3>;
+			format = "dsp_a";
+			bitclock-master;
+			frame-master;
+
+			abox_uaif3_ep: endpoint {
+				dai-tdm-slot-num = <2>;
+				dai-tdm-slot-width = <16>;
+				remote-endpoint = <&spk_multi_ep>;
+			};
+		};
+	};
 };
 
 &usi_uart_bt {
