@@ -90,6 +90,13 @@ static int abox_pcm_send(struct abox *abox, int stream, enum abox_pcm_msg type,
 	return ret;
 }
 
+static void abox_pcm_fixup_axcache(struct abox *abox, unsigned int dma)
+{
+	regmap_update_bits(abox->regmap, dma + ABOX_RDMA_CTRL,
+			   ABOX_RDMA_CTRL_AXCACHE,
+			   FIELD_PREP(ABOX_RDMA_CTRL_AXCACHE, 0xb));
+}
+
 static void abox_pcm_ipc_stream(struct abox *abox, int stream,
 				const struct abox_ipc_msg *msg)
 {
@@ -99,6 +106,9 @@ static void abox_pcm_ipc_stream(struct abox *abox, int stream,
 	if (msg->task_id != abox_dma_id(abox, stream) ||
 	    msg->pcm.msgtype != ABOX_PCM_POINTER || !s->substream)
 		return;
+
+	if (!s->use_direct_rdma)
+		abox_pcm_fixup_axcache(abox, abox_dma_base(abox, stream));
 
 	ptr = msg->pcm.param1;
 	if (ptr >= s->buf_iova)
@@ -338,7 +348,15 @@ static int abox_pcm_prepare(struct snd_soc_component *component,
 	if (s->use_direct_rdma)
 		return 0;
 
-	return abox_pcm_send(abox, substream->stream, ABOX_PCM_PREPARE, 0, 0, 0, 0);
+	{
+		int ret = abox_pcm_send(abox, substream->stream,
+					ABOX_PCM_PREPARE, 0, 0, 0, 0);
+		if (!ret)
+			abox_pcm_fixup_axcache(abox,
+					       abox_dma_base(abox,
+							     substream->stream));
+		return ret;
+	}
 }
 
 static int abox_pcm_trigger(struct snd_soc_component *component,
@@ -374,9 +392,13 @@ static int abox_pcm_trigger(struct snd_soc_component *component,
 	switch (cmd) {
 	case SNDRV_PCM_TRIGGER_START:
 	case SNDRV_PCM_TRIGGER_RESUME:
-	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
-		return abox_pcm_send(abox, substream->stream, ABOX_PCM_TRIGGER,
-				     1, 0, 0, 0);
+	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE: {
+		int ret = abox_pcm_send(abox, substream->stream,
+					ABOX_PCM_TRIGGER, 1, 0, 0, 0);
+		if (!ret)
+			abox_pcm_fixup_axcache(abox, dma);
+		return ret;
+	}
 	case SNDRV_PCM_TRIGGER_STOP:
 	case SNDRV_PCM_TRIGGER_SUSPEND:
 	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
