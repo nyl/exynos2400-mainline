@@ -23,7 +23,7 @@ static unsigned int abox_sample_format(unsigned int width, unsigned int channels
 static int abox_uaif_set_fmt(struct snd_soc_dai *dai, unsigned int fmt)
 {
 	struct abox *abox = snd_soc_dai_get_drvdata(dai);
-	unsigned int uaif = ABOX_UAIF_BASE(abox->path->uaif);
+	unsigned int uaif = ABOX_UAIF_BASE(dai->driver->id);
 	u32 ctrl0 = 0, ctrl1 = 0;
 
 	switch (fmt & SND_SOC_DAIFMT_CLOCK_PROVIDER_MASK) {
@@ -68,8 +68,19 @@ static int abox_uaif_set_fmt(struct snd_soc_dai *dai, unsigned int fmt)
 	regmap_update_bits(abox->regmap, uaif + ABOX_UAIF_CTRL1,
 			   ABOX_UAIF_CTRL1_WS_MODE | ABOX_UAIF_CTRL1_BCLK_POLARITY |
 			   ABOX_UAIF_CTRL1_WS_POLAR, ctrl1);
+	if (dai->driver->id == 6)
+		regmap_update_bits(abox->regmap, uaif + ABOX_UAIF_CTRL2,
+				   ABOX_UAIF_CTRL2_REAL_I2S,
+				   ABOX_UAIF_CTRL2_REAL_I2S);
 
 	return 0;
+}
+
+static struct clk *abox_uaif_bclk(struct abox *abox, int stream)
+{
+	if (stream == SNDRV_PCM_STREAM_CAPTURE && abox->bclk_cap)
+		return abox->bclk_cap;
+	return abox->bclk;
 }
 
 static int abox_uaif_startup(struct snd_pcm_substream *substream,
@@ -77,7 +88,7 @@ static int abox_uaif_startup(struct snd_pcm_substream *substream,
 {
 	struct abox *abox = snd_soc_dai_get_drvdata(dai);
 
-	return clk_prepare_enable(abox->bclk);
+	return clk_prepare_enable(abox_uaif_bclk(abox, substream->stream));
 }
 
 static void abox_uaif_shutdown(struct snd_pcm_substream *substream,
@@ -85,7 +96,7 @@ static void abox_uaif_shutdown(struct snd_pcm_substream *substream,
 {
 	struct abox *abox = snd_soc_dai_get_drvdata(dai);
 
-	clk_disable_unprepare(abox->bclk);
+	clk_disable_unprepare(abox_uaif_bclk(abox, substream->stream));
 }
 
 static int abox_uaif_set_tdm_slot(struct snd_soc_dai *dai, unsigned int tx_mask,
@@ -105,7 +116,7 @@ static int abox_uaif_hw_params(struct snd_pcm_substream *substream,
 {
 	struct abox *abox = snd_soc_dai_get_drvdata(dai);
 	const struct abox_path *path = abox->path;
-	unsigned int uaif = ABOX_UAIF_BASE(path->uaif);
+	unsigned int uaif = ABOX_UAIF_BASE(dai->driver->id);
 	unsigned int width = params_physical_width(params);
 	unsigned int channels = params_channels(params);
 	unsigned int slots = abox->tdm_slots ? abox->tdm_slots : channels;
@@ -114,7 +125,7 @@ static int abox_uaif_hw_params(struct snd_pcm_substream *substream,
 	u32 ctrl1;
 	int ret;
 
-	ret = clk_set_rate(abox->bclk,
+	ret = clk_set_rate(abox_uaif_bclk(abox, substream->stream),
 			   (unsigned long)params_rate(params) * slots * slot_width);
 	if (ret)
 		return ret;
@@ -128,6 +139,29 @@ static int abox_uaif_hw_params(struct snd_pcm_substream *substream,
 			   ABOX_UAIF_CTRL1_FORMAT | ABOX_UAIF_CTRL1_SLOT_MAX |
 			   ABOX_UAIF_CTRL1_SBIT_MAX | ABOX_UAIF_CTRL1_VALID_STR |
 			   ABOX_UAIF_CTRL1_VALID_END, ctrl1);
+
+	if (substream->stream == SNDRV_PCM_STREAM_CAPTURE) {
+		regmap_update_bits(abox->regmap, ABOX_SPUM_CTRL_SIFM_CH_SEL0,
+				   0xff << (8 * path->nsrc),
+				   GENMASK(channels - 1, 0) << (8 * path->nsrc));
+		regmap_update_bits(abox->regmap, ABOX_SPUM_CTRL_SIFM_CH_CTRL0,
+				   ABOX_SIFM_CH_NUM_MASK(path->nsrc) |
+				   ABOX_SIFM_CH_EN(path->nsrc),
+				   ((channels - 1) << (8 * path->nsrc)) |
+				   ABOX_SIFM_CH_EN(path->nsrc));
+
+		ret = abox_send_config(abox, ABOX_CONFIG_NSRC_RATE(path->nsrc),
+				       params_rate(params), 0);
+		if (ret)
+			return ret;
+
+		ret = abox_send_config(abox, ABOX_CONFIG_SIFM_FORMAT(path->nsrc),
+				       params_width(params), channels);
+		if (ret)
+			return ret;
+
+		return abox_send_config(abox, ABOX_CONFIG_NSRC(path->nsrc), 15, 0);
+	}
 
 	/* Both the mixers of the SPUS work with this format */
 	regmap_update_bits(abox->regmap, ABOX_SPUS_CTRL_MIXP_FORMAT,
@@ -153,15 +187,16 @@ static int abox_uaif_hw_params(struct snd_pcm_substream *substream,
 static int abox_uaif_mute_stream(struct snd_soc_dai *dai, int mute, int direction)
 {
 	struct abox *abox = snd_soc_dai_get_drvdata(dai);
-	unsigned int uaif = ABOX_UAIF_BASE(abox->path->uaif);
+	unsigned int uaif = ABOX_UAIF_BASE(dai->driver->id);
+	u32 bit = direction == SNDRV_PCM_STREAM_CAPTURE ?
+		  ABOX_UAIF_CTRL0_MIC_ENABLE : ABOX_UAIF_CTRL0_SPK_ENABLE;
 
-	if (!mute)
+	if (!mute && direction == SNDRV_PCM_STREAM_PLAYBACK)
 		regmap_write(abox->regmap, uaif + ABOX_UAIF_SPK_VOL_FACTOR,
 			     ABOX_UAIF_SPK_VOL_UNITY);
 
 	return regmap_update_bits(abox->regmap, uaif + ABOX_UAIF_CTRL0,
-				  ABOX_UAIF_CTRL0_SPK_ENABLE,
-				  mute ? 0 : ABOX_UAIF_CTRL0_SPK_ENABLE);
+				  bit, mute ? 0 : bit);
 }
 
 const struct snd_soc_dai_ops abox_uaif_dai_ops = {
@@ -171,5 +206,4 @@ const struct snd_soc_dai_ops abox_uaif_dai_ops = {
 	.set_tdm_slot = abox_uaif_set_tdm_slot,
 	.hw_params = abox_uaif_hw_params,
 	.mute_stream = abox_uaif_mute_stream,
-	.no_capture_mute = 1,
 };

@@ -23,6 +23,8 @@
 #define ABOX_ROUTE_UAIF_SPK_MASK(n)	GENMASK(8 * (n) + 3, 8 * (n))
 /* Source of the speaker path of a UAIF: the SIFS n is selected with n + 1 */
 #define ABOX_ROUTE_UAIF_SPK_SIFS(n)	((n) + 1)
+#define ABOX_ROUTE_CTRL_NSRC0		0x0070
+#define ABOX_ROUTE_NSRC_MASK(n)		GENMASK(8 * (n) + 4, 8 * (n))
 
 /*
  * SPUS, the mixer of the playback streams. The function chain of two RDMA is
@@ -56,6 +58,15 @@
 #define ABOX_SBANK_SIZE			GENMASK(29, 20)
 #define ABOX_SBANK_STR			GENMASK(13, 4)
 
+/* SPUM, the mixer of the capture streams */
+#define ABOX_SPUM_CTRL_FC(wdma)		(0x0400 + 4 * ((wdma) / 2))
+#define ABOX_SPUM_FC_WDMA(wdma)		BIT(3 + 16 * ((wdma) % 2))
+#define ABOX_SPUM_CTRL_SIFM_CH_CTRL0	0x0464
+#define ABOX_SIFM_CH_NUM_MASK(n)	GENMASK(8 * (n) + 2, 8 * (n))
+#define ABOX_SIFM_CH_EN(n)		BIT(8 * (n) + 3)
+#define ABOX_SPUM_CTRL_SIFM_CH_SEL0	0x0490
+#define ABOX_SPUM_SBANK_WDMA(wdma)	(0x0500 + 4 * (wdma))
+
 /* UAIF, the digital audio interfaces */
 #define ABOX_UAIF_BASE(n)		(0x0c00 + 0x20 * (n))
 #define ABOX_UAIF_CTRL0		0x00
@@ -63,6 +74,7 @@
 #define ABOX_UAIF_CTRL0_START_FIFO_SIZE_SPK	GENMASK(19, 16)
 #define ABOX_UAIF_CTRL0_SPK_FUNC		GENMASK(11, 9)
 #define ABOX_UAIF_CTRL0_MODE			BIT(2)	/* 1: provides the clocks */
+#define ABOX_UAIF_CTRL0_MIC_ENABLE		BIT(1)
 #define ABOX_UAIF_CTRL0_SPK_ENABLE		BIT(0)
 #define ABOX_UAIF_CTRL1		0x04
 #define ABOX_UAIF_CTRL1_FORMAT			GENMASK(28, 24)
@@ -73,11 +85,14 @@
 #define ABOX_UAIF_CTRL1_SBIT_MAX		GENMASK(17, 12)
 #define ABOX_UAIF_CTRL1_VALID_STR		GENMASK(11, 6)
 #define ABOX_UAIF_CTRL1_VALID_END		GENMASK(5, 0)
-#define ABOX_UAIF_SPK_VOL_FACTOR	0x0c
+#define ABOX_UAIF_CTRL2				0x08
+#define ABOX_UAIF_CTRL2_REAL_I2S		BIT(28)
+#define ABOX_UAIF_SPK_VOL_FACTOR		0x0c
 #define ABOX_UAIF_SPK_VOL_UNITY		0x800000
 
-/* RDMA, the DMA that reads the playback streams */
+/* RDMA/WDMA, the DMAs that read playback / write capture streams */
 #define ABOX_RDMA_BASE(n)		(0x1000 + 0x100 * (n))
+#define ABOX_WDMA_BASE(n)		(0x3000 + 0x100 * (n))
 #define ABOX_RDMA_CTRL			0x00
 #define ABOX_RDMA_CTRL_AXCACHE		GENMASK(31, 28)
 #define ABOX_RDMA_CTRL_BURST_LEN	GENMASK(22, 19)

@@ -18,6 +18,7 @@ enum abox_ipc_id {
 	ABOX_IPC_RECEIVED,
 	ABOX_IPC_SYSTEM,
 	ABOX_IPC_PCMPLAYBACK,
+	ABOX_IPC_PCMCAPTURE,
 	ABOX_IPC_ABOX_CONFIG = 10,
 };
 
@@ -38,7 +39,10 @@ enum abox_system_msg {
 
 /* Types of the configuration messages, the SIFS n is for the n-th playback input of the mixer. */
 #define ABOX_CONFIG_SIFS_RATE(n)	(1 + (n))
+#define ABOX_CONFIG_NSRC_RATE(n)	(9 + (n))
 #define ABOX_CONFIG_SIFS_FORMAT(n)	(21 + (n))
+#define ABOX_CONFIG_SIFM_FORMAT(n)	(29 + (n))
+#define ABOX_CONFIG_NSRC(n)		(0x40 + (n))
 
 /* Types of the PCM playback/capture messages. */
 enum abox_pcm_msg {
@@ -51,8 +55,9 @@ enum abox_pcm_msg {
 	ABOX_PCM_CONFIG = 20,
 };
 
-/* Address of the buffer of the n-th RDMA in the address space of the DSP */
+/* Address of the buffer of the n-th RDMA/WDMA in the address space of the DSP */
 #define ABOX_IOVA_RDMA_BUFFER(n)	(0x91000000 + SZ_1M * (n))
+#define ABOX_IOVA_WDMA_BUFFER(n)	(0x92000000 + SZ_1M * (n))
 
 #define ABOX_IPC_BUNDLE_SIZE	740
 

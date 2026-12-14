@@ -863,6 +863,12 @@
 					regulator-max-microvolt = <3000000>;
 				};
 
+				s2mps27_ldo16: ldo16 {
+					regulator-name = "vdd_ldo16";
+					regulator-min-microvolt = <1600000>;
+					regulator-max-microvolt = <1900000>;
+				};
+
 				s2mps27_ldo18: ldo18 {
 					regulator-name = "vdd_ldo18";
 					regulator-min-microvolt = <1800000>;
@@ -1050,6 +1056,14 @@
 			samsung,tz-state-id = <0x12110204>;
 			#power-domain-cells = <0>;
 			label = "AUD";
+		};
+
+		pd_vts: power-domain@12862580 {
+			compatible = "samsung,exynos2400-pd";
+			reg = <0x0 0x12862580 0x0 0x20>;
+			samsung,tz-state-id = <0x13022000>;
+			#power-domain-cells = <0>;
+			label = "VTS";
 		};
 
 		pd_g3dcore: power-domain@12861e40 {
@@ -1378,6 +1392,14 @@
 			};
 		};
 
+		cmu_vts: clock-controller@13000000 {
+			compatible = "samsung,exynos2400-cmu-vts";
+			reg = <0x0 0x13000000 0x0 0x8000>;
+			#clock-cells = <1>;
+			clocks = <&xtcxo>;
+			clock-names = "xtcxo";
+		};
+
 		cmu_aud: clock-controller@12000000 {
 			compatible = "samsung,exynos2400-cmu-aud";
 			reg = <0x0 0x12000000 0x0 0x8000>;
@@ -1424,10 +1446,55 @@
 			compatible = "samsung,exynos2400-abox-audio";
 			reg = <0x0 0x12050000 0x0 0x10000>;
 			clocks = <&cmu_aud CLK_GOUT_AUD_ABOX_BCLK_CNT>,
-				 <&cmu_aud CLK_GOUT_AUD_ABOX_BCLK_UAIF3>;
-			clock-names = "cnt", "uaif3";
+				 <&cmu_aud CLK_GOUT_AUD_ABOX_BCLK_UAIF3>,
+				 <&cmu_aud CLK_GOUT_AUD_ABOX_BCLK_UAIF6>;
+			clock-names = "cnt", "uaif3", "uaif6";
 			samsung,rproc = <&abox>;
 			#sound-dai-cells = <1>;
+			status = "disabled";
+		};
+
+		vts_s_lif: slif@12350000 {
+			compatible = "samsung,exynos2400-vts-slif";
+			reg = <0x0 0x12350000 0x0 0x400>,
+			      <0x0 0x13010000 0x0 0x1020>,
+			      <0x0 0x12360000 0x0 0x20>,
+			      <0x0 0x12370000 0x0 0x20>,
+			      <0x0 0x12380000 0x0 0x20>,
+			      <0x0 0x12010520 0x0 0x4>;
+			reg-names = "slif", "vts_sfr", "dmic_aud0",
+				    "dmic_aud1", "dmic_aud2", "sysreg_aud";
+			clocks = <&cmu_aud CLK_GOUT_AUD_SERIAL_LIF_ACLK>,
+				 <&cmu_aud CLK_GOUT_AUD_SERIAL_LIF_PCLK>,
+				 <&cmu_aud CLK_GOUT_AUD_SERIAL_LIF_BCLK>,
+				 <&cmu_aud CLK_GOUT_AUD_SERIAL_LIF_CCLK>,
+				 <&cmu_aud CLK_GOUT_AUD_DMIC_AUD0_CLK>,
+				 <&cmu_aud CLK_GOUT_AUD_DMIC_AUD1_CLK>,
+				 <&cmu_aud CLK_GOUT_AUD_DMIC_AUD2_CLK>,
+				 <&cmu_aud CLK_GOUT_AUD_DMIC_AUD0_PCLK>,
+				 <&cmu_aud CLK_GOUT_AUD_DMIC_AUD1_PCLK>,
+				 <&cmu_aud CLK_GOUT_AUD_DMIC_AUD2_PCLK>,
+				 <&cmu_vts CLK_GOUT_VTS_DMIC_IF0_CLK>,
+				 <&cmu_vts CLK_GOUT_VTS_DMIC_IF1_CLK>,
+				 <&cmu_vts CLK_GOUT_VTS_DMIC_IF2_CLK>,
+				 <&cmu_vts CLK_GOUT_VTS_DMIC_IF0_DIV2_CLK>,
+				 <&cmu_vts CLK_GOUT_VTS_DMIC_IF1_DIV2_CLK>,
+				 <&cmu_vts CLK_GOUT_VTS_DMIC_IF2_DIV2_CLK>,
+				 <&cmu_vts CLK_GOUT_VTS_DMIC_IF0_PCLK>,
+				 <&cmu_vts CLK_GOUT_VTS_DMIC_IF1_PCLK>,
+				 <&cmu_vts CLK_GOUT_VTS_DMIC_IF2_PCLK>;
+			clock-names = "slif_aclk", "slif_pclk", "slif_bclk",
+				      "slif_cclk", "dmic_aud0_clk",
+				      "dmic_aud1_clk", "dmic_aud2_clk",
+				      "dmic_aud0_pclk", "dmic_aud1_pclk",
+				      "dmic_aud2_pclk", "vts_dmic_if0",
+				      "vts_dmic_if1", "vts_dmic_if2",
+				      "vts_dmic_if0_div2", "vts_dmic_if1_div2",
+				      "vts_dmic_if2_div2", "vts_dmic_if0_pclk",
+				      "vts_dmic_if1_pclk", "vts_dmic_if2_pclk";
+			power-domains = <&pd_vts>;
+			samsung,pmu-syscon = <&pmu_system_controller>;
+			#sound-dai-cells = <0>;
 			status = "disabled";
 		};
 

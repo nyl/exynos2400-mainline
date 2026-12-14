@@ -25,6 +25,9 @@ struct abox_path {
 	unsigned int uaif;
 	unsigned int rdma;
 	unsigned int sifs;
+	unsigned int capture_uaif;
+	unsigned int wdma;
+	unsigned int nsrc;
 };
 
 /**
@@ -52,6 +55,7 @@ struct abox_sbank {
 struct abox_variant {
 	const struct abox_path *path;
 	struct snd_soc_dai_driver *dai;
+	unsigned int num_dais;
 	const char *uaif_clk;
 	const struct abox_sbank *sbanks;
 	unsigned int num_sbanks;
@@ -75,29 +79,35 @@ struct abox_variant {
  * @hw_ptr: position in the buffer that the firmware last reported
  * @booted: whether the DSP was started
  */
+struct abox_stream {
+	struct abox *abox;
+	struct snd_pcm_substream *substream;
+	u32 buf_iova;
+	u32 hw_ptr;
+	bool use_direct_rdma;
+	struct hrtimer period_timer;
+	ktime_t period_ns;
+};
+
 struct abox {
 	struct device *dev;
 	struct regmap *regmap;
 	struct rproc *rproc;
 	struct clk *cnt;
 	struct clk *bclk;
+	struct clk *bclk_cap;
 	const struct abox_variant *variant;
 	const struct abox_path *path;
 
 	spinlock_t lock;	/* protects tx_msg */
 	struct abox_ipc_msg tx_msg;
 
-	u32 buf_iova;
-
-	struct snd_pcm_substream *substream;
-	u32 hw_ptr;
+	struct abox_stream streams[2];
 	unsigned int tdm_slots;
 	unsigned int tdm_slot_width;
 	bool booted;
 	bool hw_init;
 	bool use_direct_rdma;
-	struct hrtimer period_timer;
-	ktime_t period_ns;
 };
 
 extern const struct snd_soc_component_driver abox_pcm_component;

@@ -28,6 +28,9 @@ static const struct abox_path exynos2400_path = {
 	.uaif = 3,
 	.rdma = 5,
 	.sifs = 0,
+	.capture_uaif = 6,
+	.wdma = 1,
+	.nsrc = 1,
 };
 
 /* Banks of the SRAM of the units of the SPUS, in units of 16 words */
@@ -41,22 +44,37 @@ static const struct abox_sbank exynos2400_sbanks[] = {
 	{ ABOX_SPUS_SBANK_DSG, 0x008, 0x2a8 },
 };
 
-static struct snd_soc_dai_driver exynos2400_dai = {
-	.name = "abox-uaif3",
-	.id = 3,
-	.playback = {
-		.stream_name = "Playback",
-		.channels_min = 2,
-		.channels_max = 2,
-		.rates = SNDRV_PCM_RATE_48000,
-		.formats = SNDRV_PCM_FMTBIT_S16_LE,
+static struct snd_soc_dai_driver exynos2400_dais[] = {
+	{
+		.name = "abox-uaif3",
+		.id = 3,
+		.playback = {
+			.stream_name = "Playback",
+			.channels_min = 2,
+			.channels_max = 2,
+			.rates = SNDRV_PCM_RATE_48000,
+			.formats = SNDRV_PCM_FMTBIT_S16_LE,
+		},
+		.ops = &abox_uaif_dai_ops,
 	},
-	.ops = &abox_uaif_dai_ops,
+	{
+		.name = "abox-uaif6",
+		.id = 6,
+		.capture = {
+			.stream_name = "Capture",
+			.channels_min = 1,
+			.channels_max = 4,
+			.rates = SNDRV_PCM_RATE_48000,
+			.formats = SNDRV_PCM_FMTBIT_S16_LE,
+		},
+		.ops = &abox_uaif_dai_ops,
+	},
 };
 
 static const struct abox_variant exynos2400_variant = {
 	.path = &exynos2400_path,
-	.dai = &exynos2400_dai,
+	.dai = exynos2400_dais,
+	.num_dais = ARRAY_SIZE(exynos2400_dais),
 	.uaif_clk = "uaif3",
 	.sbanks = exynos2400_sbanks,
 	.num_sbanks = ARRAY_SIZE(exynos2400_sbanks),
@@ -65,11 +83,16 @@ static const struct abox_variant exynos2400_variant = {
 };
 
 static const struct regmap_range abox_regmap_ranges[] = {
-	regmap_reg_range(ABOX_DYN_CLOCK_OFF0, ABOX_QCHANNEL_DISABLE),
-	regmap_reg_range(ABOX_ROUTE_CTRL0, ABOX_ROUTE_CTRL0),
+	regmap_reg_range(0x0000, 0x0054),
+	regmap_reg_range(ABOX_ROUTE_CTRL0, ABOX_ROUTE_CTRL_NSRC0),
 	regmap_reg_range(0x0200, ABOX_SPUS_SBANK_DSG),
+	regmap_reg_range(ABOX_SPUM_CTRL_FC(0), ABOX_SPUM_CTRL_SIFM_CH_SEL0),
+	regmap_reg_range(ABOX_SPUM_SBANK_WDMA(0), 0x05d0),
 	regmap_reg_range(ABOX_UAIF_BASE(0), ABOX_UAIF_BASE(6) + 0x1f),
-	regmap_reg_range(ABOX_RDMA_BASE(0), ABOX_RDMA_BASE(12) + ABOX_RDMA_STATUS_ADD),
+	regmap_reg_range(ABOX_RDMA_BASE(0),
+			 ABOX_RDMA_BASE(12) + ABOX_RDMA_STATUS_ADD),
+	regmap_reg_range(ABOX_WDMA_BASE(0),
+			 ABOX_WDMA_BASE(11) + ABOX_RDMA_STATUS_ADD),
 	regmap_reg_range(ABOX_SIFSM_BASE, ABOX_SIFSM_BASE + ABOX_SIFSM_CTRL),
 };
 
@@ -115,17 +138,24 @@ void abox_init_hw(struct abox *abox)
 	if (abox->hw_init)
 		return;
 
-	regmap_write(abox->regmap, ABOX_DYN_CLOCK_OFF0, variant->dyn_clock_off[0]);
-	regmap_write(abox->regmap, ABOX_DYN_CLOCK_OFF1, variant->dyn_clock_off[1]);
-	regmap_write(abox->regmap, ABOX_DYN_CLOCK_OFF2, variant->dyn_clock_off[2]);
-	regmap_write(abox->regmap, ABOX_QCHANNEL_DISABLE, variant->qchannel_disable);
+	regmap_write(abox->regmap, ABOX_DYN_CLOCK_OFF0,
+		     variant->dyn_clock_off[0]);
+	regmap_write(abox->regmap, ABOX_DYN_CLOCK_OFF1,
+		     variant->dyn_clock_off[1]);
+	regmap_write(abox->regmap, ABOX_DYN_CLOCK_OFF2,
+		     variant->dyn_clock_off[2]);
+	regmap_write(abox->regmap, ABOX_QCHANNEL_DISABLE,
+		     variant->qchannel_disable);
 
 	regmap_write(abox->regmap, ABOX_SPUS_SBANK_RDMA(path->rdma),
-		     FIELD_PREP(ABOX_SBANK_SIZE, 0x010) | FIELD_PREP(ABOX_SBANK_STR, 0x050));
+		     FIELD_PREP(ABOX_SBANK_SIZE, 0x010) |
+			     FIELD_PREP(ABOX_SBANK_STR, 0x050));
 	for (i = 0; i < variant->num_sbanks; i++)
 		regmap_write(abox->regmap, variant->sbanks[i].reg,
-			     FIELD_PREP(ABOX_SBANK_SIZE, variant->sbanks[i].size) |
-			     FIELD_PREP(ABOX_SBANK_STR, variant->sbanks[i].start));
+			     FIELD_PREP(ABOX_SBANK_SIZE,
+					variant->sbanks[i].size) |
+				     FIELD_PREP(ABOX_SBANK_STR,
+						variant->sbanks[i].start));
 
 	/* RDMA -> SIFS -> UAIF */
 	regmap_update_bits(abox->regmap, ABOX_SPUS_CTRL_FC(path->rdma),
@@ -133,7 +163,18 @@ void abox_init_hw(struct abox *abox)
 			   ABOX_FC_OUT_SIFS(path->rdma, path->sifs));
 	regmap_update_bits(abox->regmap, ABOX_ROUTE_CTRL0,
 			   ABOX_ROUTE_UAIF_SPK_MASK(path->uaif),
-			   ABOX_ROUTE_UAIF_SPK_SIFS(path->sifs) << (8 * path->uaif));
+			   ABOX_ROUTE_UAIF_SPK_SIFS(path->sifs)
+				   << (8 * path->uaif));
+
+	/* UAIF6 -> NSRC1 -> SIFM1 -> WDMA1 (SPUM_CTRL_FC bit 19 = 0 selects WDMA) */
+	regmap_update_bits(abox->regmap, ABOX_ROUTE_CTRL_NSRC0,
+			   ABOX_ROUTE_NSRC_MASK(path->nsrc),
+			   15 << (8 * path->nsrc));
+	regmap_write(abox->regmap, ABOX_SPUM_SBANK_WDMA(path->wdma),
+		     FIELD_PREP(ABOX_SBANK_SIZE, 0x010) |
+		     FIELD_PREP(ABOX_SBANK_STR, 0x010 * path->wdma));
+	regmap_update_bits(abox->regmap, ABOX_SPUM_CTRL_FC(path->wdma),
+			   ABOX_SPUM_FC_WDMA(path->wdma) | BIT(17), 0);
 
 	regmap_write(abox->regmap, ABOX_SPUS_CTRL_SIFS_CNT0, 0);
 	abox->hw_init = true;
@@ -154,10 +195,14 @@ int abox_start_dsp(struct abox *abox)
 	abox_init_hw(abox);
 
 	/* Meaning of the message as in the downstream driver, the effect is not known */
-	return abox_ipc_send(abox->rproc, &(struct abox_ipc_msg) {
-		.ipcid = ABOX_IPC_SYSTEM,
-		.system = { .msgtype = ABOX_SYSTEM_RECOVERY_ACTIVE, .param1 = 1 },
-	}, sizeof(struct abox_ipc_msg));
+	return abox_ipc_send(
+		abox->rproc,
+		&(struct abox_ipc_msg){
+			.ipcid = ABOX_IPC_SYSTEM,
+			.system = { .msgtype = ABOX_SYSTEM_RECOVERY_ACTIVE,
+				    .param1 = 1 },
+		},
+		sizeof(struct abox_ipc_msg));
 }
 
 static void abox_put_rproc(void *data)
@@ -203,11 +248,18 @@ static int abox_probe(struct platform_device *pdev)
 
 	abox->cnt = devm_clk_get_enabled(dev, "cnt");
 	if (IS_ERR(abox->cnt))
-		return dev_err_probe(dev, PTR_ERR(abox->cnt), "failed to get the counter clock\n");
+		return dev_err_probe(dev, PTR_ERR(abox->cnt),
+				     "failed to get the counter clock\n");
 
 	abox->bclk = devm_clk_get(dev, abox->variant->uaif_clk);
 	if (IS_ERR(abox->bclk))
-		return dev_err_probe(dev, PTR_ERR(abox->bclk), "failed to get the UAIF clock\n");
+		return dev_err_probe(dev, PTR_ERR(abox->bclk),
+				     "failed to get the UAIF clock\n");
+
+	abox->bclk_cap = devm_clk_get_optional(dev, "uaif6");
+	if (IS_ERR(abox->bclk_cap))
+		return dev_err_probe(dev, PTR_ERR(abox->bclk_cap),
+				     "failed to get the UAIF6 clock\n");
 
 	rproc_np = of_parse_phandle(dev->of_node, "samsung,rproc", 0);
 	if (rproc_np) {
@@ -232,12 +284,15 @@ static int abox_probe(struct platform_device *pdev)
 			return ret;
 	}
 
-	return devm_snd_soc_register_component(dev, &abox_pcm_component, abox->variant->dai, 1);
+	return devm_snd_soc_register_component(dev, &abox_pcm_component,
+					       abox->variant->dai,
+					       abox->variant->num_dais);
 }
 
 static const struct of_device_id abox_of_match[] = {
-	{ .compatible = "samsung,exynos2400-abox-audio", .data = &exynos2400_variant },
-	{ }
+	{ .compatible = "samsung,exynos2400-abox-audio",
+	  .data = &exynos2400_variant },
+	{}
 };
 MODULE_DEVICE_TABLE(of, abox_of_match);
 

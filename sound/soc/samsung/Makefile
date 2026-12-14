@@ -43,4 +43,4 @@ obj-$(CONFIG_SND_SOC_SAMSUNG_TM2_WM5110) += snd-soc-tm2-wm5110.o
 obj-$(CONFIG_SND_SOC_SAMSUNG_ARIES_WM8994) += snd-soc-aries-wm8994.o
 obj-$(CONFIG_SND_SOC_SAMSUNG_MIDAS_WM1811) += snd-soc-midas-wm1811.o
 snd-soc-exynos-abox-y := abox-core.o abox-pcm.o abox-uaif.o
-obj-$(CONFIG_SND_SOC_EXYNOS_ABOX) += snd-soc-exynos-abox.o
+obj-$(CONFIG_SND_SOC_EXYNOS_ABOX) += snd-soc-exynos-abox.o abox-vts-slif.o

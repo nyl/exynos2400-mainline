@@ -95,7 +95,7 @@
 	sound {
 		compatible = "audio-graph-card2";
 		label = "Samsung Galaxy S24";
-		links = <&abox_uaif3_port>;
+		links = <&abox_uaif3_port>, <&abox_uaif6_port>;
 
 		multi {
 			#address-cells = <1>;
@@ -426,6 +426,10 @@
 		monitored-battery = <&battery>;
 		interrupt-parent = <&max77705>;
 		interrupts = <0>;
+
+		max77705_otg_vbus: otg-vbus {
+			regulator-name = "max77705-otg-vbus";
+		};
 	};
 
 	fuel-gauge@36 {
@@ -638,6 +642,38 @@
 	};
 };
 
+&pinctrl_vts {
+	status = "okay";
+
+	dmic_bus: dmic-bus {
+		samsung,pins = "gpv0-0", "gpv0-1", "gpv0-2",
+			       "gpv0-3", "gpv0-4", "gpv0-5";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_2>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_DOWN>;
+	};
+
+	dmic_idle: dmic-idle {
+		samsung,pins = "gpv0-0", "gpv0-1", "gpv0-2",
+			       "gpv0-3", "gpv0-4", "gpv0-5";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_INPUT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+	};
+};
+
+&vts_s_lif {
+	pinctrl-0 = <&dmic_bus>;
+	pinctrl-1 = <&dmic_idle>;
+	pinctrl-names = "default", "idle";
+	micbias-supply = <&s2mps27_ldo16>;
+	status = "okay";
+
+	port {
+		vts_s_lif_ep: endpoint {
+			remote-endpoint = <&abox_uaif6_ep>;
+		};
+	};
+};
+
 &abox_audio {
 	pinctrl-0 = <&aud_i2s3_bus>;
 	pinctrl-names = "default";
@@ -657,6 +693,18 @@
 				dai-tdm-slot-num = <2>;
 				dai-tdm-slot-width = <16>;
 				remote-endpoint = <&spk_multi_ep>;
+			};
+		};
+
+		abox_uaif6_port: port@6 {
+			reg = <6>;
+			format = "dsp_a";
+			bitclock-master;
+			bitclock-inversion;
+			frame-master;
+
+			abox_uaif6_ep: endpoint {
+				remote-endpoint = <&vts_s_lif_ep>;
 			};
 		};
 	};
