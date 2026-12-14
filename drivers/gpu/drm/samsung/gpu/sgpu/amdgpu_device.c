@@ -3396,7 +3396,8 @@ int amdgpu_device_suspend(struct drm_device *dev, bool fbcon)
 	sgpu_ifpo_suspend(adev);
 
 	adev->in_suspend = true;
-	drm_kms_helper_poll_disable(dev);
+	if (dev->mode_config.poll_enabled)
+		drm_kms_helper_poll_disable(dev);
 
 	if (fbcon)
 		amdgpu_fbdev_set_suspend(adev, 1);
@@ -3513,7 +3514,8 @@ int amdgpu_device_resume(struct drm_device *dev, bool fbcon)
 	if (fbcon)
 		amdgpu_fbdev_set_suspend(adev, 0);
 
-	drm_kms_helper_poll_enable(dev);
+	if (dev->mode_config.poll_enabled)
+		drm_kms_helper_poll_enable(dev);
 
 	/*
 	 * Most of the connector probing functions try to acquire runtime pm

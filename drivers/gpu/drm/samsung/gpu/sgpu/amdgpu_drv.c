@@ -1060,7 +1060,8 @@ static int amdgpu_pmops_runtime_suspend(struct device *dev)
 
 	if (amdgpu_device_supports_boco(drm_dev))
 		drm_dev->switch_power_state = DRM_SWITCH_POWER_CHANGING;
-	drm_kms_helper_poll_disable(drm_dev);
+	if (drm_dev->mode_config.poll_enabled)
+		drm_kms_helper_poll_disable(drm_dev);
 
 	ret = amdgpu_device_suspend(drm_dev, false);
 	if (ret)
@@ -1088,7 +1089,8 @@ static int amdgpu_pmops_runtime_resume(struct device *dev)
 		dev_err(dev, "sgpu_exynos_power_on failed on resume: %d\n", ret);
 
 	ret = amdgpu_device_resume(drm_dev, false);
-	drm_kms_helper_poll_enable(drm_dev);
+	if (drm_dev->mode_config.poll_enabled)
+		drm_kms_helper_poll_enable(drm_dev);
 	if (amdgpu_device_supports_boco(drm_dev))
 		drm_dev->switch_power_state = DRM_SWITCH_POWER_ON;
 	adev->in_runpm = false;
