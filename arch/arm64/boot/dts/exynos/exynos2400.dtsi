@@ -100,6 +100,7 @@
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL0>;
 			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl0>;
+			power-domains = <&cpu_pd0>;
 		};
 
 		cpu1: cpu@100 {
@@ -112,6 +113,7 @@
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL0>;
 			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl0>;
+			power-domains = <&cpu_pd1>;
 		};
 
 		cpu2: cpu@200 {
@@ -124,6 +126,7 @@
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL0>;
 			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl0>;
+			power-domains = <&cpu_pd2>;
 		};
 
 		cpu3: cpu@300 {
@@ -136,6 +139,7 @@
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL0>;
 			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl0>;
+			power-domains = <&cpu_pd3>;
 		};
 
 		cpu4: cpu@400 {
@@ -148,6 +152,7 @@
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1L>;
 			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl1>;
+			power-domains = <&cpu_pd4>;
 		};
 
 		cpu5: cpu@500 {
@@ -160,6 +165,7 @@
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1L>;
 			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl1>;
+			power-domains = <&cpu_pd5>;
 		};
 
 		cpu6: cpu@600 {
@@ -172,6 +178,7 @@
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1L>;
 			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl1>;
+			power-domains = <&cpu_pd6>;
 		};
 
 		cpu7: cpu@700 {
@@ -184,6 +191,7 @@
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1H>;
 			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl2>;
+			power-domains = <&cpu_pd7>;
 		};
 
 		cpu8: cpu@800 {
@@ -196,6 +204,7 @@
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL1H>;
 			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl2>;
+			power-domains = <&cpu_pd8>;
 		};
 
 		cpu9: cpu@900 {
@@ -208,6 +217,47 @@
 			clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_CPUCL2>;
 			#cooling-cells = <2>;
 			operating-points-v2 = <&opp_table_cl3>;
+			power-domains = <&cpu_pd9>;
+		};
+
+		idle-states {
+			entry-method = "psci";
+
+			heyes_cpu_sleep: heyes-cpu-sleep {
+				compatible = "arm,idle-state";
+				idle-state-name = "c2";
+				arm,psci-suspend-param = <0x10000>;
+				entry-latency-us = <70>;
+				exit-latency-us = <160>;
+				min-residency-us = <2000>;
+			};
+
+			hunter_lf_cpu_sleep: hunter-lf-cpu-sleep {
+				compatible = "arm,idle-state";
+				idle-state-name = "c2";
+				arm,psci-suspend-param = <0x10000>;
+				entry-latency-us = <150>;
+				exit-latency-us = <190>;
+				min-residency-us = <2500>;
+			};
+
+			hunter_hf_cpu_sleep: hunter-hf-cpu-sleep {
+				compatible = "arm,idle-state";
+				idle-state-name = "c2";
+				arm,psci-suspend-param = <0x10000>;
+				entry-latency-us = <150>;
+				exit-latency-us = <190>;
+				min-residency-us = <2500>;
+			};
+
+			hunter_elp_cpu_sleep: hunter-elp-cpu-sleep {
+				compatible = "arm,idle-state";
+				idle-state-name = "c2";
+				arm,psci-suspend-param = <0x10000>;
+				entry-latency-us = <235>;
+				exit-latency-us = <220>;
+				min-residency-us = <3500>;
+			};
 		};
 	};
 
@@ -636,6 +686,56 @@
 	psci {
 		compatible = "arm,psci-1.0";
 		method = "smc";
+
+		cpu_pd0: power-domain-cpu0 {
+			#power-domain-cells = <0>;
+			domain-idle-states = <&heyes_cpu_sleep>;
+		};
+
+		cpu_pd1: power-domain-cpu1 {
+			#power-domain-cells = <0>;
+			domain-idle-states = <&heyes_cpu_sleep>;
+		};
+
+		cpu_pd2: power-domain-cpu2 {
+			#power-domain-cells = <0>;
+			domain-idle-states = <&heyes_cpu_sleep>;
+		};
+
+		cpu_pd3: power-domain-cpu3 {
+			#power-domain-cells = <0>;
+			domain-idle-states = <&heyes_cpu_sleep>;
+		};
+
+		cpu_pd4: power-domain-cpu4 {
+			#power-domain-cells = <0>;
+			domain-idle-states = <&hunter_lf_cpu_sleep>;
+		};
+
+		cpu_pd5: power-domain-cpu5 {
+			#power-domain-cells = <0>;
+			domain-idle-states = <&hunter_lf_cpu_sleep>;
+		};
+
+		cpu_pd6: power-domain-cpu6 {
+			#power-domain-cells = <0>;
+			domain-idle-states = <&hunter_lf_cpu_sleep>;
+		};
+
+		cpu_pd7: power-domain-cpu7 {
+			#power-domain-cells = <0>;
+			domain-idle-states = <&hunter_hf_cpu_sleep>;
+		};
+
+		cpu_pd8: power-domain-cpu8 {
+			#power-domain-cells = <0>;
+			domain-idle-states = <&hunter_hf_cpu_sleep>;
+		};
+
+		cpu_pd9: power-domain-cpu9 {
+			#power-domain-cells = <0>;
+			domain-idle-states = <&hunter_elp_cpu_sleep>;
+		};
 	};
 
 	timer {
