@@ -585,6 +585,7 @@
 
 	bluetooth {
 		compatible = "qcom,wcn7850-bt";
+		local-bd-address = [33 22 11 00 00 02];
 		max-speed = <3000000>;
 		vddaon-supply = <&vreg_pmu_aon_0p59>;
 		vddrfa0p8-supply = <&vreg_pmu_rfa_0p8>;
