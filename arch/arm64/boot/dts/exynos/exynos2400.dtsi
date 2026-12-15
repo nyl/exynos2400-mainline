@@ -1706,13 +1706,13 @@
 
 	thermal-zones {
 		big-thermal {
-			polling-delay-passive = <500>;
-			polling-delay = <2000>;
+			polling-delay-passive = <1000>;
+			polling-delay = <3000>;
 			thermal-sensors = <&tmu 0>;
 
 			trips {
 				big_alert: trip-alert {
-					temperature = <65000>;
+					temperature = <60000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};
@@ -1742,13 +1742,13 @@
 		};
 
 		midh-thermal {
-			polling-delay-passive = <500>;
-			polling-delay = <2000>;
+			polling-delay-passive = <1000>;
+			polling-delay = <3000>;
 			thermal-sensors = <&tmu 1>;
 
 			trips {
 				midh_alert: trip-alert {
-					temperature = <65000>;
+					temperature = <60000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};
@@ -1778,13 +1778,13 @@
 		};
 
 		midl-thermal {
-			polling-delay-passive = <500>;
-			polling-delay = <2000>;
+			polling-delay-passive = <1000>;
+			polling-delay = <3000>;
 			thermal-sensors = <&tmu 2>;
 
 			trips {
 				midl_alert: trip-alert {
-					temperature = <65000>;
+					temperature = <60000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};
@@ -1814,13 +1814,13 @@
 		};
 
 		little-thermal {
-			polling-delay-passive = <500>;
-			polling-delay = <2000>;
+			polling-delay-passive = <1000>;
+			polling-delay = <3000>;
 			thermal-sensors = <&tmu 3>;
 
 			trips {
 				little_alert: trip-alert {
-					temperature = <65000>;
+					temperature = <60000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};
@@ -1849,14 +1849,14 @@
 			};
 		};
 
-		g3d-thermal {
-			polling-delay-passive = <500>;
-			polling-delay = <2000>;
+		g3d_thermal: g3d-thermal {
+			polling-delay-passive = <1000>;
+			polling-delay = <3000>;
 			thermal-sensors = <&tmu 4>;
 
 			trips {
 				g3d_alert: trip-alert {
-					temperature = <65000>;
+					temperature = <60000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};
@@ -1880,13 +1880,13 @@
 		};
 
 		isp-thermal {
-			polling-delay-passive = <500>;
-			polling-delay = <2000>;
+			polling-delay-passive = <1000>;
+			polling-delay = <3000>;
 			thermal-sensors = <&tmu 5>;
 
 			trips {
 				isp_alert: trip-alert {
-					temperature = <65000>;
+					temperature = <60000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};
@@ -1900,13 +1900,13 @@
 		};
 
 		npu-thermal {
-			polling-delay-passive = <500>;
-			polling-delay = <2000>;
+			polling-delay-passive = <1000>;
+			polling-delay = <3000>;
 			thermal-sensors = <&tmu 6>;
 
 			trips {
 				npu_alert: trip-alert {
-					temperature = <65000>;
+					temperature = <60000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};
@@ -1920,13 +1920,13 @@
 		};
 
 		cp-thermal {
-			polling-delay-passive = <500>;
-			polling-delay = <2000>;
+			polling-delay-passive = <1000>;
+			polling-delay = <3000>;
 			thermal-sensors = <&tmu 7>;
 
 			trips {
 				cp_alert: trip-alert {
-					temperature = <65000>;
+					temperature = <60000>;
 					hysteresis = <5000>;
 					type = "passive";
 				};

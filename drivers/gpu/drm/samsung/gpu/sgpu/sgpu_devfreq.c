@@ -15,6 +15,7 @@
 
 #include <linux/clk.h>
 #include <linux/devfreq.h>
+#include <linux/devfreq_cooling.h>
 #include "amdgpu.h"
 #include "sgpu_governor.h"
 #include "sgpu_user_interface.h"
@@ -240,6 +241,10 @@ static void sgpu_devfreq_exit(struct device *dev)
 #endif /* CONFIG_EXYNOS_GPU_PROFILER */
 #endif /* CONFIG_DRM_SGPU_EXYNOS */
 	sgpu_unregister_pm_qos(adev->devfreq);
+	if (!IS_ERR_OR_NULL(adev->devfreq_cdev)) {
+		devfreq_cooling_unregister(adev->devfreq_cdev);
+		adev->devfreq_cdev = NULL;
+	}
 	sgpu_governor_deinit(adev->devfreq);
 
 	kfree(adev->devfreq->profile);
@@ -306,6 +311,14 @@ int sgpu_devfreq_init(struct amdgpu_device *adev)
 		goto err_sysfs;
 	}
 #endif /* CONFIG_DRM_SGPU_EXYNOS */
+	adev->devfreq_cdev = of_devfreq_cooling_register(adev->dev->of_node,
+							 adev->devfreq);
+	if (IS_ERR(adev->devfreq_cdev)) {
+		dev_warn(adev->dev, "Failed to register devfreq cooling (%ld)\n",
+			 PTR_ERR(adev->devfreq_cdev));
+		adev->devfreq_cdev = NULL;
+	}
+
 	return sgpu_afm_init(adev);
 
 err_sysfs:

@@ -402,7 +402,7 @@ static int acpm_dequeue_by_polling(struct acpm_chan *achan,
 		}
 
 		/* Determined experimentally. */
-		udelay(20);
+		usleep_range(20, 50);
 	} while (ktime_before(ktime_get(), timeout));
 
 	dev_err(dev, "Timeout! ch:%u s:%u bitmap:%lx.\n",
@@ -428,14 +428,14 @@ static int acpm_wait_for_queue_slots(struct acpm_chan *achan, u32 next_tx_front)
 	 * Wait for RX front to keep up with TX front. Make sure there's at
 	 * least one element between them.
 	 */
-	ret = readl_poll_timeout(achan->rx.front, val, next_tx_front != val, 0,
+	ret = readl_poll_timeout(achan->rx.front, val, next_tx_front != val, 100,
 				 ACPM_TX_TIMEOUT_US);
 	if (ret) {
 		dev_err(achan->acpm->dev, "RX front can not keep up with TX front.\n");
 		return ret;
 	}
 
-	ret = readl_poll_timeout(achan->tx.rear, val, next_tx_front != val, 0,
+	ret = readl_poll_timeout(achan->tx.rear, val, next_tx_front != val, 100,
 				 ACPM_TX_TIMEOUT_US);
 	if (ret)
 		dev_err(achan->acpm->dev, "TX queue is full.\n");

@@ -1193,6 +1193,7 @@ struct amdgpu_device {
 	u32 pg_flags;
 	struct devfreq *devfreq;
 	struct clk *g3d_clk;
+	struct thermal_cooling_device *devfreq_cdev;
 
 	/* nbio */
 	struct amdgpu_nbio nbio;
