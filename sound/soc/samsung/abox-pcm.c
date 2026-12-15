@@ -107,7 +107,7 @@ static void abox_pcm_ipc_stream(struct abox *abox, int stream,
 	    msg->pcm.msgtype != ABOX_PCM_POINTER || !s->substream)
 		return;
 
-	if (!s->use_direct_rdma)
+	if (!s->use_direct_rdma && stream == SNDRV_PCM_STREAM_PLAYBACK)
 		abox_pcm_fixup_axcache(abox, abox_dma_base(abox, stream));
 
 	ptr = msg->pcm.param1;
@@ -351,7 +351,7 @@ static int abox_pcm_prepare(struct snd_soc_component *component,
 	{
 		int ret = abox_pcm_send(abox, substream->stream,
 					ABOX_PCM_PREPARE, 0, 0, 0, 0);
-		if (!ret)
+		if (!ret && substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
 			abox_pcm_fixup_axcache(abox,
 					       abox_dma_base(abox,
 							     substream->stream));
@@ -395,7 +395,7 @@ static int abox_pcm_trigger(struct snd_soc_component *component,
 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE: {
 		int ret = abox_pcm_send(abox, substream->stream,
 					ABOX_PCM_TRIGGER, 1, 0, 0, 0);
-		if (!ret)
+		if (!ret && substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
 			abox_pcm_fixup_axcache(abox, dma);
 		return ret;
 	}

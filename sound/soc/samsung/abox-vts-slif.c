@@ -178,7 +178,7 @@ static int vts_slif_trigger(struct snd_pcm_substream *substream, int cmd,
 		writel(0x101, priv->slif + SLIF_CTRL);
 		for (i = 0; i < ARRAY_SIZE(priv->dmic); i++) {
 			if (priv->dmic[i]) {
-				writel(0xa0030000, priv->dmic[i]);
+				writel(0, priv->dmic[i]);
 				writel(0x8c6300cc, priv->dmic[i] + 4);
 				writel(0x1717, priv->dmic[i] + 8);
 				writel(0x85, priv->dmic[i] + 0x10);
