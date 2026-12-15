@@ -1313,8 +1313,8 @@ static int sgpu_exynos_power_on(struct device *dev)
 		udelay(1);
 	}
 
-	dev_info(dev, "sgpu BG3D_PWRCTL status=0x%08x lock=0x%08x\n",
-		 readl(pwrctl + 0x8), readl(pwrctl + 0xc));
+	dev_dbg(dev, "sgpu BG3D_PWRCTL status=0x%08x lock=0x%08x\n",
+		readl(pwrctl + 0x8), readl(pwrctl + 0xc));
 
 	iounmap(pwrctl);
 	iounmap(cmu_g3dcore);

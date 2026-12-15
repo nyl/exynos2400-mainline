@@ -5487,9 +5487,9 @@ static int gfx_v10_0_fw_init(void *handle)
 
 #if defined(CONFIG_DRM_SGPU_EXYNOS) || 1
 	/* value will be replaced with Exynos header defined name */
-	DRM_INFO("sgpu: calling exynos_smc(0x82000520, 0, 0, 0)\n");
+	DRM_DEBUG("sgpu: calling exynos_smc(0x82000520, 0, 0, 0)\n");
 	r = exynos_smc(0x82000520, 0, 0, 0);
-	DRM_INFO("sgpu: exynos_smc(0x82000520, 0, 0, 0) returned %d\n", r);
+	DRM_DEBUG("sgpu: exynos_smc(0x82000520, 0, 0, 0) returned %d\n", r);
 	if (r) {
 		DRM_ERROR("Failed to load FW by RLC selfloading (%#x)", r);
 		return r;
@@ -5497,7 +5497,7 @@ static int gfx_v10_0_fw_init(void *handle)
 
 	if (adev->firmware.load_type == AMDGPU_FW_LOAD_RLC_BACKDOOR_AUTO) {
 		r = gfx_v10_0_wait_for_rlc_autoload_complete(adev);
-		DRM_INFO("sgpu: wait_for_rlc_autoload_complete returned %d\n", r);
+		DRM_DEBUG("sgpu: wait_for_rlc_autoload_complete returned %d\n", r);
 		if (r)
 			return r;
 	}

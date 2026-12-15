@@ -158,7 +158,7 @@ int amdgpu_driver_load_kms(struct amdgpu_device *adev, unsigned long flags)
 
 	if (adev->runpm) {
 		pm_runtime_use_autosuspend(dev->dev);
-		pm_runtime_set_autosuspend_delay(dev->dev, 50);
+		pm_runtime_set_autosuspend_delay(dev->dev, 250);
 		pm_runtime_mark_last_busy(dev->dev);
 		if (!pm_runtime_enabled(dev->dev))
 			pm_runtime_enable(dev->dev);
