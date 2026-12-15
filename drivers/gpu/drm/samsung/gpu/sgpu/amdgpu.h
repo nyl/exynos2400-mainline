@@ -1192,6 +1192,7 @@ struct amdgpu_device {
 	u32 cg_flags;
 	u32 pg_flags;
 	struct devfreq *devfreq;
+	struct clk *g3d_clk;
 
 	/* nbio */
 	struct amdgpu_nbio nbio;

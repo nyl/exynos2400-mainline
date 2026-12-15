@@ -3417,7 +3417,9 @@ int amdgpu_device_suspend(struct drm_device *dev, bool fbcon)
 	r = devfreq_suspend_device(adev->devfreq);
 	if (r)
 		dev_err(adev->dev, "devfreq_suspend_device failed\n");
+#ifdef CONFIG_DRM_SGPU_EXYNOS
 	exynos_dvfs_postclear(adev->devfreq);
+#endif
 #endif /* CONFIG_DRM_SGPU_DVFS */
 
 	r = amdgpu_device_ip_suspend_phase2(adev);
@@ -3492,10 +3494,14 @@ int amdgpu_device_resume(struct drm_device *dev, bool fbcon)
 	}
 
 #ifdef CONFIG_DRM_SGPU_DVFS
+#ifdef CONFIG_DRM_SGPU_EXYNOS
 	exynos_dvfs_preset(adev->devfreq);
+#endif
 	r = devfreq_resume_device(adev->devfreq);
 	if (r) {
+#ifdef CONFIG_DRM_SGPU_EXYNOS
 		exynos_dvfs_postclear(adev->devfreq);
+#endif
 		DRM_ERROR("devfreq_resume_device failed (%d).\n", r);
 		goto resume_fail;
 	}

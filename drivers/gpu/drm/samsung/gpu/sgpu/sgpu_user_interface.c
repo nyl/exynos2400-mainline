@@ -603,24 +603,31 @@ static DEVICE_ATTR_RO(total_kernel_pages);
 static ssize_t polling_ms_show(struct device *dev,
 		struct device_attribute *attr, char *buf)
 {
-	ssize_t count = 0;
+#ifdef CONFIG_DRM_SGPU_EXYNOS
+	return scnprintf(buf, PAGE_SIZE, "%d\n", gpu_dvfs_get_polling_interval());
+#else
+	struct devfreq *df = to_devfreq(dev);
 
-	count = scnprintf(buf, PAGE_SIZE, "%d\n", gpu_dvfs_get_polling_interval());
-
-	return count;
+	return scnprintf(buf, PAGE_SIZE, "%u\n", df->profile->polling_ms);
+#endif
 }
 
 static ssize_t polling_ms_store(struct device *dev,
 		struct device_attribute *attr,
 		const char *buf, size_t count)
 {
-	unsigned int polling_ms, ret;
+	unsigned int polling_ms;
+	int ret;
 
-	ret = sscanf(buf, "%d", &polling_ms);
-	if (ret < 0)
+	ret = sscanf(buf, "%u", &polling_ms);
+	if (ret != 1)
 		return -EINVAL;
 
+#ifdef CONFIG_DRM_SGPU_EXYNOS
 	gpu_dvfs_set_polling_interval(polling_ms);
+#else
+	devfreq_update_interval(to_devfreq(dev), &polling_ms);
+#endif
 
 	return count;
 }

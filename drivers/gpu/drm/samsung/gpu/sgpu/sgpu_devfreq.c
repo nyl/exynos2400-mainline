@@ -13,6 +13,7 @@
  * or (at your option) any later version.
  */
 
+#include <linux/clk.h>
 #include <linux/devfreq.h>
 #include "amdgpu.h"
 #include "sgpu_governor.h"
@@ -109,6 +110,9 @@ static int sgpu_devfreq_target(struct device *dev, unsigned long *target_freq, u
 	/* BG3D_DVFS_CTL 0x058 enable */
 	writel(0x1, adev->pm.pmu_mmio + 0x58);
 
+#else
+	if (adev->g3d_clk)
+		clk_set_rate(adev->g3d_clk, *target_freq * 1000UL);
 #endif /* CONFIG_DRM_SGPU_EXYNOS */
 
 	for (i = 0; i < df->profile->max_state; i++) {
@@ -215,7 +219,10 @@ static int sgpu_devfreq_cur_freq(struct device *dev, unsigned long *freq)
 #endif /* CONFIG_CAL_IF */
 
 #else
-	*freq = adev->devfreq->previous_freq;
+	if (adev->g3d_clk)
+		*freq = clk_get_rate(adev->g3d_clk) / 1000UL;
+	else
+		*freq = adev->devfreq->previous_freq;
 #endif /* CONFIG_DRM_SGPU_EXYNOS */
 
 	return 0;
@@ -255,6 +262,14 @@ int sgpu_devfreq_init(struct amdgpu_device *adev)
 	dp->get_cur_freq = sgpu_devfreq_cur_freq;
 	dp->exit = sgpu_devfreq_exit;
 	dp->timer = DEVFREQ_TIMER_DELAYED;
+
+	adev->g3d_clk = devm_clk_get_optional(adev->dev, "g3d");
+	if (IS_ERR(adev->g3d_clk)) {
+		ret = PTR_ERR(adev->g3d_clk);
+		dev_err(adev->dev, "Unable to get g3d clock %d\n", ret);
+		kfree(dp);
+		return ret;
+	}
 
 	ret = sgpu_governor_init(adev->dev, dp, &data);
 	if (ret)

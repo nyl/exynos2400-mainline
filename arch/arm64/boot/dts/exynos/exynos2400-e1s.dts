@@ -828,5 +828,12 @@
 		chip_revision = <0x2600200>;
 		dma-coherent;
 		power-domains = <&pd_g3dcore>;
+		clocks = <&acpm_ipc EXYNOS2400_CLK_ACPM_DVFS_G3D>;
+		clock-names = "g3d";
+		freq_table = <252000 315000 350000 400000 450000 500000 545000 600000 650000 700000 800000 900000 1000000 1095000>;
+		min_freq = <252000>;
+		max_freq = <1095000>;
+		min_threshold = "0 315000:60 400000:65 900000:78";
+		max_threshold = "75 315000:80 500000:85 900000:95";
 	};
 };

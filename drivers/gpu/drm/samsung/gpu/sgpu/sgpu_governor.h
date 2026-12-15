@@ -7,7 +7,7 @@
 #define _SGPU_GOVERNOR_H_
 
 #include <linux/pm_qos.h>
-#include <governor.h>
+#include <linux/devfreq-governor.h>
 
 #define HZ_PER_KHZ			1000
 

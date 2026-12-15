@@ -7,6 +7,7 @@
 #include <linux/kthread.h>
 #include <linux/slab.h>
 
+#include <linux/clk.h>
 #include "amdgpu.h"
 #include "amdgpu_trace.h"
 #include "sgpu_governor.h"
@@ -851,12 +852,13 @@ int sgpu_governor_init(struct device *dev, struct devfreq_dev_profile *dp,
 	int ret = 0, i, j;
 	struct drm_device *ddev = dev_get_drvdata(dev);
 	struct amdgpu_device *adev = drm_to_adev(ddev);
-#ifdef CONFIG_DRM_SGPU_EXYNOS
 	uint32_t dt_freq;
 	unsigned long max_freq, min_freq;
+	unsigned long *dt_rates = NULL;
+	uint32_t *freq_table = NULL;
+	int freq_table_size = 0;
+#ifdef CONFIG_DRM_SGPU_EXYNOS
 	struct freq_volt *g3d_rate_volt = NULL;
-	uint32_t *freq_table;
-	int freq_table_size;
 	unsigned long cal_maxfreq, cal_minfreq, boot_freq;
 #endif /* CONFIG_DRM_SGPU_EXYNOS*/
 
@@ -967,6 +969,46 @@ int sgpu_governor_init(struct device *dev, struct devfreq_dev_profile *dp,
 	adev->gpu_dss_freq_id = dbg_snapshot_get_freq_idx("G3D");
 #endif
 
+#else
+	freq_table_size = of_property_count_u32_elems(dev->of_node,
+						      "freq_table");
+	if (freq_table_size > 0) {
+		freq_table = kcalloc(freq_table_size, sizeof(uint32_t), GFP_KERNEL);
+		if (!freq_table) {
+			ret = -ENOMEM;
+			goto err_kfree0;
+		}
+		ret = of_property_read_u32_array(dev->of_node, "freq_table",
+						 freq_table, freq_table_size);
+		if (ret)
+			goto err_kfree1;
+
+		dt_rates = kcalloc(freq_table_size, sizeof(*dt_rates),
+				   GFP_KERNEL);
+		if (!dt_rates) {
+			ret = -ENOMEM;
+			goto err_kfree1;
+		}
+
+		max_freq = freq_table[freq_table_size - 1];
+		if (!of_property_read_u32(dev->of_node, "max_freq", &dt_freq))
+			max_freq = min(max_freq, (unsigned long)dt_freq);
+		min_freq = freq_table[0];
+		if (!of_property_read_u32(dev->of_node, "min_freq", &dt_freq))
+			min_freq = max(min_freq, (unsigned long)dt_freq);
+		min_freq = min(max_freq, min_freq);
+
+		for (i = freq_table_size - 1, j = 0; i >= 0; i--) {
+			if (freq_table[i] > max_freq || freq_table[i] < min_freq)
+				continue;
+			dt_rates[j++] = freq_table[i];
+		}
+		dp->max_state = j;
+		if (adev->g3d_clk && clk_get_rate(adev->g3d_clk))
+			dp->initial_freq = clk_get_rate(adev->g3d_clk) / 1000UL;
+		else
+			dp->initial_freq = dt_rates[j - 1];
+	}
 #endif /* CONFIG_DRM_SGPU_EXYNOS */
 
 	dp->freq_table = kcalloc(dp->max_state, sizeof(*(dp->freq_table)),
@@ -980,10 +1022,10 @@ int sgpu_governor_init(struct device *dev, struct devfreq_dev_profile *dp,
 		uint32_t freq, volt;
 
 #ifdef CONFIG_DRM_SGPU_EXYNOS
-		freq =  g3d_rate_volt[i].rate;
-		volt =  g3d_rate_volt[i].volt;
+		freq = g3d_rate_volt[i].rate;
+		volt = g3d_rate_volt[i].volt;
 #else
-		freq = dp->initial_freq;
+		freq = dt_rates ? dt_rates[i] : dp->initial_freq;
 		volt = 0;
 #endif
 
@@ -1053,10 +1095,11 @@ int sgpu_governor_init(struct device *dev, struct devfreq_dev_profile *dp,
 		goto err_kfree3;
 	}
 
-#ifdef CONFIG_DRM_SGPU_EXYNOS
 	kfree(freq_table);
+#ifdef CONFIG_DRM_SGPU_EXYNOS
 	kfree(g3d_rate_volt);
 #endif
+	kfree(dt_rates);
 
 	return ret;
 
@@ -1066,10 +1109,9 @@ err_kfree2:
 #ifdef CONFIG_DRM_SGPU_EXYNOS
 	kfree(g3d_rate_volt);
 #endif
+	kfree(dt_rates);
 err_kfree1:
-#ifdef CONFIG_DRM_SGPU_EXYNOS
 	kfree(freq_table);
-#endif
 err_kfree0:
 	kfree(data);
 err:
