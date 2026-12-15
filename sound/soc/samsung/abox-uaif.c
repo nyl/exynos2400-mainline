@@ -105,8 +105,10 @@ static int abox_uaif_set_tdm_slot(struct snd_soc_dai *dai, unsigned int tx_mask,
 {
 	struct abox *abox = snd_soc_dai_get_drvdata(dai);
 
-	abox->tdm_slots = slots;
-	abox->tdm_slot_width = slot_width;
+	if (dai->driver->id < ARRAY_SIZE(abox->tdm_slots)) {
+		abox->tdm_slots[dai->driver->id] = slots;
+		abox->tdm_slot_width[dai->driver->id] = slot_width;
+	}
 	return 0;
 }
 
@@ -116,11 +118,14 @@ static int abox_uaif_hw_params(struct snd_pcm_substream *substream,
 {
 	struct abox *abox = snd_soc_dai_get_drvdata(dai);
 	const struct abox_path *path = abox->path;
-	unsigned int uaif = ABOX_UAIF_BASE(dai->driver->id);
+	unsigned int id = dai->driver->id;
+	unsigned int uaif = ABOX_UAIF_BASE(id);
 	unsigned int width = params_physical_width(params);
 	unsigned int channels = params_channels(params);
-	unsigned int slots = abox->tdm_slots ? abox->tdm_slots : channels;
-	unsigned int slot_width = abox->tdm_slot_width ? abox->tdm_slot_width : width;
+	unsigned int slots = (id < ARRAY_SIZE(abox->tdm_slots) && abox->tdm_slots[id]) ?
+			     abox->tdm_slots[id] : channels;
+	unsigned int slot_width = (id < ARRAY_SIZE(abox->tdm_slot_width) && abox->tdm_slot_width[id]) ?
+				  abox->tdm_slot_width[id] : width;
 	unsigned int format = abox_sample_format(width, channels);
 	u32 ctrl1;
 	int ret;

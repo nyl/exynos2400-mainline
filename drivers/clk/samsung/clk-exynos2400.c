@@ -22,7 +22,7 @@
 #define CLKS_NR_G3DCORE			(CLK_MOUT_G3DCORE_SWITCH_USER + 1)
 #define CLKS_NR_G3D			(CLK_MOUT_G3D_NOCP_USER + 1)
 #define CLKS_NR_AUD			(CLK_GOUT_AUD_DMIC_AUD2_PCLK + 1)
-#define CLKS_NR_VTS			(CLK_GOUT_VTS_DMIC_IF2_PCLK + 1)
+#define CLKS_NR_VTS			(CLK_MOUT_VTS_DMIC_USER + 1)
 
 /* ---- CMU_PERIC0 --------------------------------------------------------- */
 
@@ -722,9 +722,12 @@ static const unsigned long vts_clk_regs[] __initconst = {
 	CLK_CON_GAT_CLK_BLK_VTS_UID_DMIC_IF2_PCLK,
 };
 
-PNAME(mout_vts_dmic_p) = { "xtcxo", "xtcxo" };
+PNAME(mout_vts_dmic_user_p) = { "xtcxo", "dout_cmu_vts_dmic" };
+PNAME(mout_vts_dmic_p) = { "xtcxo", "mout_vts_dmic_user" };
 
 static const struct samsung_mux_clock vts_mux_clks[] __initconst = {
+	MUX(CLK_MOUT_VTS_DMIC_USER, "mout_vts_dmic_user", mout_vts_dmic_user_p,
+	    PLL_CON0_MUX_CLKCMU_VTS_DMIC_USER, 4, 1),
 	MUX(CLK_MOUT_VTS_DMIC, "mout_vts_dmic", mout_vts_dmic_p,
 	    CLK_CON_MUX_MUX_CLK_VTS_DMIC, 0, 1),
 };

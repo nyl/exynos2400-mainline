@@ -26,6 +26,10 @@ static bool direct_rdma;
 module_param(direct_rdma, bool, 0644);
 MODULE_PARM_DESC(direct_rdma, "Drive ABOX RDMA directly without Calliope DSP");
 
+static unsigned int nsrc1_sel = 15;
+module_param(nsrc1_sel, uint, 0644);
+MODULE_PARM_DESC(nsrc1_sel, "NSRC1 source mux override (15=UAIF6, 1=SIFS0)");
+
 /* The DSP maps the buffer in sections of this size and needs it aligned to it */
 #define ABOX_PCM_BUFFER_SIZE	SZ_1M
 
@@ -229,7 +233,7 @@ static int abox_pcm_open(struct snd_soc_component *component,
 
 	snd_soc_set_runtime_hwparams(substream, &abox_pcm_hardware);
 	if (substream->stream == SNDRV_PCM_STREAM_PLAYBACK &&
-	    abox->tdm_slot_width == 16)
+	    abox->tdm_slot_width[abox->path->uaif] == 16)
 		snd_pcm_hw_constraint_mask64(substream->runtime,
 					     SNDRV_PCM_HW_PARAM_FORMAT,
 					     SNDRV_PCM_FMTBIT_S16_LE);
@@ -355,6 +359,11 @@ static int abox_pcm_prepare(struct snd_soc_component *component,
 			abox_pcm_fixup_axcache(abox,
 					       abox_dma_base(abox,
 							     substream->stream));
+		if (!ret && substream->stream == SNDRV_PCM_STREAM_CAPTURE &&
+		    nsrc1_sel != 15)
+			regmap_update_bits(abox->regmap, ABOX_ROUTE_CTRL_NSRC0,
+					   ABOX_ROUTE_NSRC_MASK(abox->path->nsrc),
+					   nsrc1_sel << (8 * abox->path->nsrc));
 		return ret;
 	}
 }

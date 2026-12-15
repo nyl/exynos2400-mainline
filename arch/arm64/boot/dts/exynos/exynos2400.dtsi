@@ -831,6 +831,13 @@
 		clock-output-names = "dout_cmu_aud_audif0";
 	};
 
+	cmu_top_vts_dmic: clock-cmu-top-vts-dmic {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <73728000>;
+		clock-output-names = "dout_cmu_vts_dmic";
+	};
+
 	cmu_top_aud_audif1: clock-cmu-top-aud-audif1 {
 		compatible = "fixed-clock";
 		#clock-cells = <0>;
@@ -1451,8 +1458,8 @@
 			compatible = "samsung,exynos2400-cmu-vts";
 			reg = <0x0 0x13000000 0x0 0x8000>;
 			#clock-cells = <1>;
-			clocks = <&xtcxo>;
-			clock-names = "xtcxo";
+			clocks = <&xtcxo>, <&cmu_top_vts_dmic>;
+			clock-names = "xtcxo", "vts_dmic";
 		};
 
 		cmu_aud: clock-controller@12000000 {
@@ -1513,12 +1520,16 @@
 			compatible = "samsung,exynos2400-vts-slif";
 			reg = <0x0 0x12350000 0x0 0x400>,
 			      <0x0 0x13010000 0x0 0x1020>,
+			      <0x0 0x13050000 0x0 0x8>,
+			      <0x0 0x13060000 0x0 0x8>,
 			      <0x0 0x12360000 0x0 0x20>,
 			      <0x0 0x12370000 0x0 0x20>,
 			      <0x0 0x12380000 0x0 0x20>,
 			      <0x0 0x12010520 0x0 0x4>;
-			reg-names = "slif", "vts_sfr", "dmic_aud0",
-				    "dmic_aud1", "dmic_aud2", "sysreg_aud";
+			reg-names = "slif", "vts_sfr",
+				    "vts_dmic_if0", "vts_dmic_if1",
+				    "dmic_aud0", "dmic_aud1", "dmic_aud2",
+				    "sysreg_aud";
 			clocks = <&cmu_aud CLK_GOUT_AUD_SERIAL_LIF_ACLK>,
 				 <&cmu_aud CLK_GOUT_AUD_SERIAL_LIF_PCLK>,
 				 <&cmu_aud CLK_GOUT_AUD_SERIAL_LIF_BCLK>,
@@ -1537,7 +1548,8 @@
 				 <&cmu_vts CLK_GOUT_VTS_DMIC_IF2_DIV2_CLK>,
 				 <&cmu_vts CLK_GOUT_VTS_DMIC_IF0_PCLK>,
 				 <&cmu_vts CLK_GOUT_VTS_DMIC_IF1_PCLK>,
-				 <&cmu_vts CLK_GOUT_VTS_DMIC_IF2_PCLK>;
+				 <&cmu_vts CLK_GOUT_VTS_DMIC_IF2_PCLK>,
+				 <&cmu_vts CLK_DOUT_VTS_SERIAL_LIF>;
 			clock-names = "slif_aclk", "slif_pclk", "slif_bclk",
 				      "slif_cclk", "dmic_aud0_clk",
 				      "dmic_aud1_clk", "dmic_aud2_clk",
@@ -1546,7 +1558,8 @@
 				      "vts_dmic_if1", "vts_dmic_if2",
 				      "vts_dmic_if0_div2", "vts_dmic_if1_div2",
 				      "vts_dmic_if2_div2", "vts_dmic_if0_pclk",
-				      "vts_dmic_if1_pclk", "vts_dmic_if2_pclk";
+				      "vts_dmic_if1_pclk", "vts_dmic_if2_pclk",
+				      "vts_slif";
 			power-domains = <&pd_vts>;
 			samsung,pmu-syscon = <&pmu_system_controller>;
 			#sound-dai-cells = <0>;

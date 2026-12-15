@@ -103,8 +103,8 @@ struct abox {
 	struct abox_ipc_msg tx_msg;
 
 	struct abox_stream streams[2];
-	unsigned int tdm_slots;
-	unsigned int tdm_slot_width;
+	unsigned int tdm_slots[8];
+	unsigned int tdm_slot_width[8];
 	bool booted;
 	bool hw_init;
 	bool use_direct_rdma;

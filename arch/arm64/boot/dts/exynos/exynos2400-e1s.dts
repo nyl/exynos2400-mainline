@@ -665,10 +665,31 @@
 	pinctrl-1 = <&dmic_idle>;
 	pinctrl-names = "default", "idle";
 	micbias-supply = <&s2mps27_ldo16>;
+	assigned-clocks = <&cmu_aud CLK_MOUT_AUD_UAIF6>,
+			  <&cmu_aud CLK_MOUT_AUD_SERIAL_LIF>,
+			  <&cmu_aud CLK_MOUT_AUD_SERIAL_LIF_CORE>,
+			  <&cmu_aud CLK_DOUT_AUD_SERIAL_LIF_CORE>,
+			  <&cmu_vts CLK_MOUT_VTS_DMIC_USER>,
+			  <&cmu_vts CLK_MOUT_VTS_DMIC>,
+			  <&cmu_vts CLK_DOUT_VTS_AUD_DMIC>,
+			  <&cmu_vts CLK_DOUT_VTS_DMIC_IF>,
+			  <&cmu_vts CLK_DOUT_VTS_DMIC_IF_DIV2>;
+	assigned-clock-parents = <&cmu_aud CLK_MOUT_AUD_AUDIF0_USER>,
+				 <&cmu_aud CLK_MOUT_AUD_AUDIF0_USER>,
+				 <&cmu_aud CLK_MOUT_AUD_AUDIF0_USER>,
+				 <0>,
+				 <&cmu_top_vts_dmic>,
+				 <&cmu_vts CLK_MOUT_VTS_DMIC_USER>;
+	assigned-clock-rates = <0>, <0>, <0>, <12288000>, <0>, <0>, <12288000>, <6144000>, <3072000>;
 	status = "okay";
 
 	port {
+		bitclock-master;
+		frame-master;
+
 		vts_s_lif_ep: endpoint {
+			dai-tdm-slot-num = <2>;
+			dai-tdm-slot-width = <16>;
 			remote-endpoint = <&abox_uaif6_ep>;
 		};
 	};
@@ -699,11 +720,11 @@
 		abox_uaif6_port: port@6 {
 			reg = <6>;
 			format = "dsp_a";
-			bitclock-master;
 			bitclock-inversion;
-			frame-master;
 
 			abox_uaif6_ep: endpoint {
+				dai-tdm-slot-num = <2>;
+				dai-tdm-slot-width = <16>;
 				remote-endpoint = <&vts_s_lif_ep>;
 			};
 		};
