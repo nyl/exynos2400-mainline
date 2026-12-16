@@ -185,25 +185,34 @@ static const struct regulator_desc s2mps27_regulators[] = {
 static int s2mps27_power_off_prepare(struct sys_off_data *data)
 {
 	struct s2mps27 *pmic = data->cb_data;
+	int ret;
 
-	pmic->acpm->ops->pmic.update_reg(pmic->acpm, S2MPS27_ACPM_CHAN_ID,
-					 S2MPS27_BASE_RTC,
-					 S2MPS27_REG_RTC_WTSR_SMPL,
-					 S2MPS27_SPMI_SID, 0,
-					 S2MPS27_WTSR_SMPL_MASK);
+	ret = pmic->acpm->ops->pmic.update_reg(pmic->acpm, S2MPS27_ACPM_CHAN_ID,
+					       S2MPS27_BASE_RTC,
+					       S2MPS27_REG_RTC_WTSR_SMPL,
+					       S2MPS27_SPMI_SID, 0,
+					       S2MPS27_WTSR_SMPL_MASK);
+	if (ret)
+		dev_warn(pmic->dev, "Failed to clear WTSR/SMPL: %d\n", ret);
 
-	pmic->acpm->ops->pmic.update_reg(pmic->acpm, S2MPS27_ACPM_CHAN_ID,
-					 S2MPS27_BASE_PM1,
-					 S2MPS27_REG_PM1_INST_ACOK,
-					 S2MPS27_SPMI_SID,
-					 S2MPS27_INST_ACOK_MASK,
-					 S2MPS27_INST_ACOK_MASK);
-	pmic->acpm->ops->pmic.update_reg(pmic->acpm, S2MPS27_ACPM_CHAN_ID,
-					 S2MPS27_BASE_PM1,
-					 S2MPS27_REG_PM1_INST_JIGON,
-					 S2MPS27_SPMI_SID,
-					 S2MPS27_INST_JIGON_MASK,
-					 S2MPS27_INST_JIGON_MASK);
+	ret = pmic->acpm->ops->pmic.update_reg(pmic->acpm, S2MPS27_ACPM_CHAN_ID,
+					       S2MPS27_BASE_PM1,
+					       S2MPS27_REG_PM1_INST_ACOK,
+					       S2MPS27_SPMI_SID,
+					       S2MPS27_INST_ACOK_MASK,
+					       S2MPS27_INST_ACOK_MASK);
+	if (ret)
+		dev_warn(pmic->dev, "Failed to set INST_ACOK: %d\n", ret);
+
+	ret = pmic->acpm->ops->pmic.update_reg(pmic->acpm, S2MPS27_ACPM_CHAN_ID,
+					       S2MPS27_BASE_PM1,
+					       S2MPS27_REG_PM1_INST_JIGON,
+					       S2MPS27_SPMI_SID,
+					       S2MPS27_INST_JIGON_MASK,
+					       S2MPS27_INST_JIGON_MASK);
+	if (ret)
+		dev_warn(pmic->dev, "Failed to set INST_JIGON: %d\n", ret);
+
 	return NOTIFY_DONE;
 }
 
@@ -259,9 +268,10 @@ static int s2mps27_probe(struct platform_device *pdev)
 
 	of_node_put(regulators);
 
+	/* Run before exynos-acpm stops firmware at SYS_OFF_PRIO_DEFAULT. */
 	return devm_register_sys_off_handler(dev,
 					     SYS_OFF_MODE_POWER_OFF_PREPARE,
-					     SYS_OFF_PRIO_DEFAULT,
+					     SYS_OFF_PRIO_HIGH,
 					     s2mps27_power_off_prepare, pmic);
 }
 
