@@ -117,6 +117,23 @@ properties:
     required:
       - compatible
 
+  usbc:
+    type: object
+    additionalProperties: false
+    description: USB Type-C and Power Delivery management block.
+
+    properties:
+      compatible:
+        const: maxim,max77705-usbc
+
+      vbus-supply: true
+
+      connector:
+        $ref: /schemas/connector/usb-connector.yaml#
+
+    required:
+      - compatible
+
 required:
   - compatible
 

@@ -12,6 +12,5 @@ exynos_pmu-y			+= exynos-pmu.o gs101-pmu.o
 obj-$(CONFIG_EXYNOS_PMU_ARM_DRIVERS)	+= exynos3250-pmu.o exynos4-pmu.o \
 					exynos5250-pmu.o exynos5420-pmu.o
 obj-$(CONFIG_EXYNOS_REGULATOR_COUPLER) += exynos-regulator-coupler.o
-obj-$(CONFIG_EXYNOS2400_DECON_KICK) += exynos2400-decon-kick.o
 
 obj-$(CONFIG_SAMSUNG_PM_CHECK)	+= s3c-pm-check.o

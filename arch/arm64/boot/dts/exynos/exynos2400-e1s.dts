@@ -81,6 +81,12 @@
 		charge-full-design-microamp-hours = <3880000>;
 	};
 
+	dsim_dummy_clk: clock-dsim-dummy {
+		compatible = "fixed-clock";
+		#clock-cells = <0>;
+		clock-frequency = <26000000>;
+	};
+
 	chosen {
 		framebuffer: framebuffer {
 			compatible = "simple-framebuffer";
@@ -635,7 +641,7 @@
 &pinctrl_chubvts {
 	status = "okay";
 
-	aud_i2s3_bus: aud-i2s3-bus {
+	aud_i2s3_bus: aud-i2s3-pins {
 		samsung,pins = "gpb5-0", "gpb5-1", "gpb5-2", "gpb5-3";
 		samsung,pin-function = <EXYNOS_PIN_FUNC_2>;
 		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
@@ -645,14 +651,14 @@
 &pinctrl_vts {
 	status = "okay";
 
-	dmic_bus: dmic-bus {
+	dmic_bus: dmic-bus-pins {
 		samsung,pins = "gpv0-0", "gpv0-1", "gpv0-2",
 			       "gpv0-3", "gpv0-4", "gpv0-5";
 		samsung,pin-function = <EXYNOS_PIN_FUNC_2>;
 		samsung,pin-pud = <EXYNOS_PIN_PULL_DOWN>;
 	};
 
-	dmic_idle: dmic-idle {
+	dmic_idle: dmic-idle-pins {
 		samsung,pins = "gpv0-0", "gpv0-1", "gpv0-2",
 			       "gpv0-3", "gpv0-4", "gpv0-5";
 		samsung,pin-function = <EXYNOS_PIN_FUNC_INPUT>;
@@ -778,12 +784,6 @@
 				};
 			};
 		};
-	};
-
-	dsim_dummy_clk: clock-dsim-dummy {
-		compatible = "fixed-clock";
-		#clock-cells = <0>;
-		clock-frequency = <26000000>;
 	};
 
 	drmdsim0: dsi@190b0000 {

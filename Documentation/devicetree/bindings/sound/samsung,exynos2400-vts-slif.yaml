@@ -1,0 +1,96 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/sound/samsung,exynos2400-vts-slif.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Samsung Exynos2400 VTS Serial-LIF DMIC Capture Interface
+
+maintainers:
+  - Nitescu Ion Laurentiu <me@nyl.ro>
+
+allOf:
+  - $ref: dai-common.yaml#
+
+properties:
+  compatible:
+    const: samsung,exynos2400-vts-slif
+
+  reg:
+    items:
+      - description: Serial-LIF bridge registers
+      - description: VTS SFR registers
+      - description: VTS DMIC_IF0 registers
+      - description: VTS DMIC_IF1 registers
+      - description: DMIC_AUD0 registers
+      - description: DMIC_AUD1 registers
+      - description: DMIC_AUD2 registers
+      - description: AUD SYSREG SLIF mux register
+
+  reg-names:
+    items:
+      - const: slif
+      - const: vts_sfr
+      - const: vts_dmic_if0
+      - const: vts_dmic_if1
+      - const: dmic_aud0
+      - const: dmic_aud1
+      - const: dmic_aud2
+      - const: sysreg_aud
+
+  clocks:
+    minItems: 1
+    maxItems: 20
+
+  clock-names:
+    minItems: 1
+    maxItems: 20
+
+  power-domains:
+    maxItems: 1
+
+  samsung,pmu-syscon:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: Phandle to the PMU system controller for VTS pad retention.
+
+  micbias-supply:
+    description: Microphone bias regulator supply.
+
+  "#sound-dai-cells":
+    const: 0
+
+  port:
+    $ref: audio-graph-port.yaml#
+
+required:
+  - compatible
+  - reg
+  - reg-names
+  - clocks
+  - clock-names
+  - "#sound-dai-cells"
+
+unevaluatedProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/clock/samsung,exynos2400-cmu.h>
+
+    slif@12350000 {
+        compatible = "samsung,exynos2400-vts-slif";
+        reg = <0x12350000 0x400>,
+              <0x13010000 0x1020>,
+              <0x13050000 0x8>,
+              <0x13060000 0x8>,
+              <0x12360000 0x20>,
+              <0x12370000 0x20>,
+              <0x12380000 0x20>,
+              <0x12010520 0x4>;
+        reg-names = "slif", "vts_sfr",
+                    "vts_dmic_if0", "vts_dmic_if1",
+                    "dmic_aud0", "dmic_aud1", "dmic_aud2",
+                    "sysreg_aud";
+        clocks = <&cmu_aud CLK_GOUT_AUD_SERIAL_LIF_ACLK>;
+        clock-names = "slif_aclk";
+        #sound-dai-cells = <0>;
+    };

@@ -25,6 +25,12 @@ properties:
   reg:
     maxItems: 1
 
+  otg-vbus:
+    type: object
+    $ref: /schemas/regulator/regulator.yaml#
+    unevaluatedProperties: false
+    description: OTG VBUS boost regulator output.
+
 required:
   - compatible
   - reg

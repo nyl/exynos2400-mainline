@@ -224,7 +224,7 @@
 			entry-method = "psci";
 
 			/* Disabled: Samsung EL3 PSCI rejects CPU_SUSPEND(0x10000) with -1 */
-			heyes_cpu_sleep: heyes-cpu-sleep {
+			heyes_cpu_sleep: cpu-heyes-sleep {
 				compatible = "arm,idle-state";
 				idle-state-name = "c2";
 				arm,psci-suspend-param = <0x10000>;
@@ -234,7 +234,7 @@
 				status = "disabled";
 			};
 
-			hunter_lf_cpu_sleep: hunter-lf-cpu-sleep {
+			hunter_lf_cpu_sleep: cpu-hunter-lf-sleep {
 				compatible = "arm,idle-state";
 				idle-state-name = "c2";
 				arm,psci-suspend-param = <0x10000>;
@@ -244,7 +244,7 @@
 				status = "disabled";
 			};
 
-			hunter_hf_cpu_sleep: hunter-hf-cpu-sleep {
+			hunter_hf_cpu_sleep: cpu-hunter-hf-sleep {
 				compatible = "arm,idle-state";
 				idle-state-name = "c2";
 				arm,psci-suspend-param = <0x10000>;
@@ -254,7 +254,7 @@
 				status = "disabled";
 			};
 
-			hunter_elp_cpu_sleep: hunter-elp-cpu-sleep {
+			hunter_elp_cpu_sleep: cpu-hunter-elp-sleep {
 				compatible = "arm,idle-state";
 				idle-state-name = "c2";
 				arm,psci-suspend-param = <0x10000>;

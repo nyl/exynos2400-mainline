@@ -27,14 +27,18 @@ properties:
     description: Registers of the block.
 
   clocks:
+    minItems: 2
     items:
       - description: Clock of the counters of the block
       - description: Bit clock of the UAIF3
+      - description: Bit clock of the UAIF6
 
   clock-names:
+    minItems: 2
     items:
       - const: cnt
       - const: uaif3
+      - const: uaif6
 
   samsung,rproc:
     $ref: /schemas/types.yaml#/definitions/phandle
@@ -44,7 +48,22 @@ properties:
 
   "#sound-dai-cells":
     const: 1
-    description: Number of the UAIF, only 3 is supported.
+    description: Number of the UAIF.
+
+  ports:
+    $ref: /schemas/graph.yaml#/properties/ports
+    patternProperties:
+      "^port@[0-9]+$":
+        $ref: audio-graph-port.yaml#
+        properties:
+          bitclock-master:
+            type: boolean
+          frame-master:
+            type: boolean
+          format:
+            $ref: /schemas/types.yaml#/definitions/string
+            enum: [ i2s, dsp_a, dsp_b ]
+        unevaluatedProperties: false
 
 required:
   - compatible

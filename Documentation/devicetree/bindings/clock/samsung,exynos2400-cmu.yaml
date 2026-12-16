@@ -37,6 +37,7 @@ properties:
       - samsung,exynos2400-cmu-hsi1
       - samsung,exynos2400-cmu-peric0
       - samsung,exynos2400-cmu-peric1
+      - samsung,exynos2400-cmu-vts
 
   clocks:
     minItems: 1
@@ -166,6 +167,24 @@ allOf:
             - const: oscclk
             - const: noc
             - const: noc_pcie
+
+  - if:
+      properties:
+        compatible:
+          contains:
+            const: samsung,exynos2400-cmu-vts
+
+    then:
+      properties:
+        clocks:
+          items:
+            - description: External reference clock (76.8 MHz)
+            - description: CMU_VTS DMIC clock (from CMU_TOP)
+
+        clock-names:
+          items:
+            - const: xtcxo
+            - const: vts_dmic
 
 additionalProperties: false
 
