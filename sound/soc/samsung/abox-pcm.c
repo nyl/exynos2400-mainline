@@ -10,6 +10,7 @@
  */
 
 #include <linux/bitfield.h>
+#include <linux/delay.h>
 #include <linux/io.h>
 #include <linux/moduleparam.h>
 #include <linux/regmap.h>
@@ -25,10 +26,6 @@
 static bool direct_rdma;
 module_param(direct_rdma, bool, 0644);
 MODULE_PARM_DESC(direct_rdma, "Drive ABOX RDMA directly without Calliope DSP");
-
-static unsigned int nsrc1_sel = 15;
-module_param(nsrc1_sel, uint, 0644);
-MODULE_PARM_DESC(nsrc1_sel, "NSRC1 source mux override (15=UAIF6, 1=SIFS0)");
 
 /* The DSP maps the buffer in sections of this size and needs it aligned to it */
 #define ABOX_PCM_BUFFER_SIZE	SZ_1M
@@ -111,7 +108,7 @@ static void abox_pcm_ipc_stream(struct abox *abox, int stream,
 	    msg->pcm.msgtype != ABOX_PCM_POINTER || !s->substream)
 		return;
 
-	if (!s->use_direct_rdma && stream == SNDRV_PCM_STREAM_PLAYBACK)
+	if (!s->use_direct_rdma)
 		abox_pcm_fixup_axcache(abox, abox_dma_base(abox, stream));
 
 	ptr = msg->pcm.param1;
@@ -241,6 +238,7 @@ static int abox_pcm_open(struct snd_soc_component *component,
 	s->abox = abox;
 	s->substream = substream;
 	s->hw_ptr = 0;
+	s->flushed_ptr = U32_MAX;
 
 	if (s->use_direct_rdma)
 		return 0;
@@ -349,21 +347,17 @@ static int abox_pcm_prepare(struct snd_soc_component *component,
 	}
 
 	s->hw_ptr = 0;
+	s->flushed_ptr = U32_MAX;
 	if (s->use_direct_rdma)
 		return 0;
 
 	{
 		int ret = abox_pcm_send(abox, substream->stream,
 					ABOX_PCM_PREPARE, 0, 0, 0, 0);
-		if (!ret && substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
+		if (!ret)
 			abox_pcm_fixup_axcache(abox,
 					       abox_dma_base(abox,
 							     substream->stream));
-		if (!ret && substream->stream == SNDRV_PCM_STREAM_CAPTURE &&
-		    nsrc1_sel != 15)
-			regmap_update_bits(abox->regmap, ABOX_ROUTE_CTRL_NSRC0,
-					   ABOX_ROUTE_NSRC_MASK(abox->path->nsrc),
-					   nsrc1_sel << (8 * abox->path->nsrc));
 		return ret;
 	}
 }
@@ -404,7 +398,7 @@ static int abox_pcm_trigger(struct snd_soc_component *component,
 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE: {
 		int ret = abox_pcm_send(abox, substream->stream,
 					ABOX_PCM_TRIGGER, 1, 0, 0, 0);
-		if (!ret && substream->stream == SNDRV_PCM_STREAM_PLAYBACK)
+		if (!ret)
 			abox_pcm_fixup_axcache(abox, dma);
 		return ret;
 	}
@@ -442,6 +436,14 @@ static snd_pcm_uframes_t abox_pcm_pointer(struct snd_soc_component *component,
 			ptr = cur - s->buf_iova;
 		else
 			ptr = 0;
+	}
+
+	if (substream->stream == SNDRV_PCM_STREAM_CAPTURE && abox->rproc &&
+	    ptr != s->flushed_ptr) {
+		abox_flush_cache(abox->rproc);
+		udelay(300);
+		dma_rmb();
+		s->flushed_ptr = ptr;
 	}
 
 	return bytes_to_frames(substream->runtime, ptr);

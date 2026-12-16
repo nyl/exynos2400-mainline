@@ -21,7 +21,7 @@
 #define CLKS_NR_HSI1			(CLK_MOUT_HSI1_NOC_PCIE_USER + 1)
 #define CLKS_NR_G3DCORE			(CLK_MOUT_G3DCORE_SWITCH_USER + 1)
 #define CLKS_NR_G3D			(CLK_MOUT_G3D_NOCP_USER + 1)
-#define CLKS_NR_AUD			(CLK_GOUT_AUD_DMIC_AUD2_PCLK + 1)
+#define CLKS_NR_AUD			(CLK_MOUT_AUD_VTS_DMIC_USER + 1)
 #define CLKS_NR_VTS			(CLK_MOUT_VTS_DMIC_USER + 1)
 
 /* ---- CMU_PERIC0 --------------------------------------------------------- */
@@ -455,6 +455,7 @@ static const struct samsung_cmu_info hsi1_cmu_info __initconst = {
 #define PLL_CON0_MUX_CLKCMU_AUD_AUDIF1_USER			0x610
 #define PLL_CON0_MUX_CLKCMU_AUD_CPU_USER			0x620
 #define PLL_CON0_MUX_CLKCMU_AUD_NOC_USER			0x630
+#define PLL_CON0_MUX_CLKVTS_AUD_DMIC_USER			0x640
 
 #define CLK_CON_MUX_MUX_CLK_AUD_AUDIF				0x1000
 #define CLK_CON_MUX_MUX_CLK_AUD_CPU				0x1004
@@ -506,6 +507,7 @@ static const unsigned long aud_clk_regs[] __initconst = {
 	PLL_CON0_MUX_CLKCMU_AUD_AUDIF1_USER,
 	PLL_CON0_MUX_CLKCMU_AUD_CPU_USER,
 	PLL_CON0_MUX_CLKCMU_AUD_NOC_USER,
+	PLL_CON0_MUX_CLKVTS_AUD_DMIC_USER,
 	CLK_CON_MUX_MUX_CLK_AUD_AUDIF,
 	CLK_CON_MUX_MUX_CLK_AUD_CPU,
 	CLK_CON_MUX_MUX_CLK_AUD_NOC,
@@ -554,6 +556,7 @@ PNAME(mout_aud_audif0_user_p)	= { "oscclk", "dout_cmu_aud_audif0" };
 PNAME(mout_aud_audif1_user_p)	= { "oscclk", "dout_cmu_aud_audif1" };
 PNAME(mout_aud_cpu_user_p)	= { "oscclk", "dout_cmu_aud_cpu" };
 PNAME(mout_aud_noc_user_p)	= { "oscclk", "dout_cmu_aud_noc" };
+PNAME(mout_aud_vts_dmic_user_p) = { "xtcxo", "dout_vts_aud_dmic" };
 PNAME(mout_aud_audif_p)		= { "oscclk", "oscclk", "oscclk", "mout_aud_cpu_user" };
 PNAME(mout_aud_cpu_p)		= { "oscclk", "mout_aud_cpu_user" };
 PNAME(mout_aud_noc_p)		= { "oscclk", "mout_aud_noc_user", "mout_aud_cpu_user" };
@@ -569,6 +572,8 @@ static const struct samsung_mux_clock aud_mux_clks[] __initconst = {
 	    mout_aud_cpu_user_p, PLL_CON0_MUX_CLKCMU_AUD_CPU_USER, 4, 1),
 	MUX(CLK_MOUT_AUD_NOC_USER, "mout_aud_noc_user",
 	    mout_aud_noc_user_p, PLL_CON0_MUX_CLKCMU_AUD_NOC_USER, 4, 1),
+	MUX(CLK_MOUT_AUD_VTS_DMIC_USER, "mout_aud_vts_dmic_user",
+	    mout_aud_vts_dmic_user_p, PLL_CON0_MUX_CLKVTS_AUD_DMIC_USER, 4, 1),
 	MUX(CLK_MOUT_AUD_AUDIF, "mout_aud_audif", mout_aud_audif_p,
 	    CLK_CON_MUX_MUX_CLK_AUD_AUDIF, 0, 1),
 	MUX(CLK_MOUT_AUD_CPU, "mout_aud_cpu", mout_aud_cpu_p,
@@ -659,11 +664,11 @@ static const struct samsung_gate_clock aud_gate_clks[] __initconst = {
 	     "dout_aud_serial_lif_core",
 	     CLK_CON_GAT_CLK_BLK_AUD_UID_SERIAL_LIF_CCLK, 21,
 	     CLK_SET_RATE_PARENT, 0),
-	GATE(CLK_GOUT_AUD_DMIC_AUD0_CLK, "gout_aud_dmic_aud0_clk", "dout_aud_serial_lif",
+	GATE(CLK_GOUT_AUD_DMIC_AUD0_CLK, "gout_aud_dmic_aud0_clk", "mout_aud_vts_dmic_user",
 	     CLK_CON_GAT_CLK_BLK_AUD_UID_DMIC_AUD0_CLK, 21, 0, 0),
-	GATE(CLK_GOUT_AUD_DMIC_AUD1_CLK, "gout_aud_dmic_aud1_clk", "dout_aud_serial_lif",
+	GATE(CLK_GOUT_AUD_DMIC_AUD1_CLK, "gout_aud_dmic_aud1_clk", "mout_aud_vts_dmic_user",
 	     CLK_CON_GAT_CLK_BLK_AUD_UID_DMIC_AUD1_CLK, 21, 0, 0),
-	GATE(CLK_GOUT_AUD_DMIC_AUD2_CLK, "gout_aud_dmic_aud2_clk", "dout_aud_serial_lif",
+	GATE(CLK_GOUT_AUD_DMIC_AUD2_CLK, "gout_aud_dmic_aud2_clk", "mout_aud_vts_dmic_user",
 	     CLK_CON_GAT_CLK_BLK_AUD_UID_DMIC_AUD2_CLK, 21, 0, 0),
 	GATE(CLK_GOUT_AUD_DMIC_AUD0_PCLK, "gout_aud_dmic_aud0_pclk", "dout_aud_noc",
 	     CLK_CON_GAT_CLK_BLK_AUD_UID_DMIC_AUD0_PCLK, 21, 0, 0),

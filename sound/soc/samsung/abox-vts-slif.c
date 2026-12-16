@@ -17,6 +17,7 @@
 #include <linux/pm_runtime.h>
 #include <linux/regmap.h>
 #include <linux/regulator/consumer.h>
+#include <linux/spinlock.h>
 #include <linux/workqueue.h>
 #include <sound/pcm.h>
 #include <sound/pcm_params.h>
@@ -34,20 +35,21 @@
 #define SLIF_INPUT_EN			0x114
 #define SLIF_CHANNEL_MAP		0x138
 
-static unsigned int dmic_ctrl0 = 0xa0030000;
-module_param(dmic_ctrl0, uint, 0644);
+#define SLIF_CTRL_MASTER_ON		0x101
+#define SLIF_CHANNEL_MAP_STOCK		0x73516420
+#define SLIF_INIT_MUTE_MS		150
 
-static unsigned int vts_dmic_if0_ctrl = 0xa003c000;
-module_param(vts_dmic_if0_ctrl, uint, 0644);
+#define DMIC_AUD_ENABLE_ON		0xa0030000
+#define DMIC_AUD_CTRL_BASE		0x080300ccU
+#define DMIC_AUD_HPF_EN_BIT		BIT(31)
+#define DMIC_AUD_GAIN_SHIFT		21
+#define DMIC_AUD_GAIN_MASK		0x3f
+#define DMIC_AUD_GAIN_MAX		38
+#define DMIC_AUD_GAIN_DEFAULT		38
+#define DMIC_AUD_GAIN_MODE_DEFAULT	0x0000
+#define DMIC_AUD_MAX_SCALE_DEFAULT	0x85
 
-static unsigned int slif_ctrl_val = 0x101;
-module_param(slif_ctrl_val, uint, 0644);
-
-static int uaif6_mux = -1;
-module_param(uaif6_mux, int, 0644);
-
-static unsigned int sysreg_val = 7;
-module_param(sysreg_val, uint, 0644);
+#define VTS_DMIC_IF_ENABLE_ON		0xa003c000
 
 struct exynos_vts_slif {
 	struct device *dev;
@@ -56,9 +58,6 @@ struct exynos_vts_slif {
 	void __iomem *vts_dmic_if[2];
 	void __iomem *dmic[3];
 	void __iomem *sysreg_aud;
-	void __iomem *cmu_uaif6_mux;
-	void __iomem *cmu_uaif6_div;
-	void __iomem *uaif6_dbg;
 	struct regmap *pmu;
 	struct regulator *micbias;
 	struct clk_bulk_data *clks;
@@ -66,49 +65,51 @@ struct exynos_vts_slif {
 	struct clk *slif_bclk;
 	struct clk *dmic_if_clk;
 	struct clk *dmic_if_div2;
+	spinlock_t lock;
+	struct delayed_work unmute_work;
+	bool running;
+	u32 dmic_gain;
+	u32 dmic_gain_mode;
+	bool hpf_en;
 	unsigned int tdm_slots;
 	unsigned int tdm_slot_width;
-	struct delayed_work tele_work;
 };
 
-static void vts_slif_tele_work(struct work_struct *work)
+static u32 vts_slif_dmic_ctrl_val(const struct exynos_vts_slif *priv)
+{
+	return DMIC_AUD_CTRL_BASE |
+	       (priv->hpf_en ? DMIC_AUD_HPF_EN_BIT : 0) |
+	       ((priv->dmic_gain & DMIC_AUD_GAIN_MASK) << DMIC_AUD_GAIN_SHIFT);
+}
+
+static void vts_slif_write_dmic_reg(struct exynos_vts_slif *priv,
+				    unsigned int off, u32 val)
+{
+	int i;
+
+	for (i = 0; i < ARRAY_SIZE(priv->dmic); i++) {
+		if (priv->dmic[i])
+			writel(val, priv->dmic[i] + off);
+	}
+}
+
+static void vts_slif_write_dmic_cfg(struct exynos_vts_slif *priv)
+{
+	vts_slif_write_dmic_reg(priv, 4, vts_slif_dmic_ctrl_val(priv));
+	vts_slif_write_dmic_reg(priv, 8, priv->dmic_gain_mode);
+	vts_slif_write_dmic_reg(priv, 0x10, DMIC_AUD_MAX_SCALE_DEFAULT);
+}
+
+static void vts_slif_unmute_work(struct work_struct *work)
 {
 	struct exynos_vts_slif *priv =
-		container_of(work, struct exynos_vts_slif, tele_work.work);
+		container_of(work, struct exynos_vts_slif, unmute_work.work);
+	unsigned long flags;
 
-	dev_info(priv->dev,
-		 "SLIF: 100=%08x 104=%08x 108=%08x 10c=%08x 114=%08x 138=%08x\n",
-		 readl(priv->slif + SLIF_CTRL),
-		 readl(priv->slif + SLIF_CONFIG_MASTER),
-		 readl(priv->slif + SLIF_CONFIG_SLAVE),
-		 readl(priv->slif + SLIF_CONFIG_DONE),
-		 readl(priv->slif + SLIF_INPUT_EN),
-		 readl(priv->slif + SLIF_CHANNEL_MAP));
-	if (priv->dmic[0])
-		dev_info(priv->dev,
-			 "DMIC0: 00=%08x 04=%08x 08=%08x 10=%08x\n",
-			 readl(priv->dmic[0]),
-			 readl(priv->dmic[0] + 4),
-			 readl(priv->dmic[0] + 8),
-			 readl(priv->dmic[0] + 0x10));
-	if (priv->vts_dmic_if[0])
-		dev_info(priv->dev,
-			 "VTS_DMIC_IF0: 00=%08x 04=%08x SEL_PDM=%08x REQ=%08x\n",
-			 readl(priv->vts_dmic_if[0]),
-			 readl(priv->vts_dmic_if[0] + 4),
-			 readl(priv->vts_sfr + VTS_SEL_PDM),
-			 readl(priv->vts_sfr + VTS_SEL_PDM_REQ));
-	if (priv->uaif6_dbg) {
-		u32 c0 = readl(priv->uaif6_dbg);
-		u32 st = readl(priv->uaif6_dbg + 0xc);
-
-		dev_info(priv->dev, "UAIF6 before: ctrl0=%08x status=%08x\n", c0, st);
-		writel(c0 & ~BIT(1), priv->uaif6_dbg);
-		readl(priv->uaif6_dbg);
-		writel(c0 | BIT(1), priv->uaif6_dbg);
-		dev_info(priv->dev, "UAIF6 after:  ctrl0=%08x status=%08x\n",
-			 readl(priv->uaif6_dbg), readl(priv->uaif6_dbg + 0xc));
-	}
+	spin_lock_irqsave(&priv->lock, flags);
+	if (priv->running)
+		writel(0x7, priv->slif + SLIF_INPUT_EN);
+	spin_unlock_irqrestore(&priv->lock, flags);
 }
 
 static int vts_slif_startup(struct snd_pcm_substream *substream,
@@ -137,7 +138,7 @@ static int vts_slif_startup(struct snd_pcm_substream *substream,
 		clk_set_rate(priv->dmic_if_div2, 3072000);
 
 	if (priv->sysreg_aud)
-		writel(sysreg_val, priv->sysreg_aud);
+		writel(7, priv->sysreg_aud);
 
 	if (!IS_ERR_OR_NULL(priv->pmu))
 		regmap_update_bits(priv->pmu, VTS_PMU_PAD_RETENTION,
@@ -154,14 +155,18 @@ static int vts_slif_startup(struct snd_pcm_substream *substream,
 
 			val = (val & 0xbfef8fffU) | (4U << 12) | 0x40100000U;
 			writel(val, priv->vts_dmic_if[i] + 4);
-			writel(vts_dmic_if0_ctrl, priv->vts_dmic_if[i]);
+			writel(VTS_DMIC_IF_ENABLE_ON, priv->vts_dmic_if[i]);
 		}
 	}
 
-	writel(0x76543210, priv->slif + SLIF_CHANNEL_MAP);
+	writel(SLIF_CHANNEL_MAP_STOCK, priv->slif + SLIF_CHANNEL_MAP);
 
 	pinctrl_pm_select_idle_state(priv->dev);
 	pinctrl_pm_select_default_state(priv->dev);
+
+	/* Enable DMIC_AUD early so micbias, PDM decimators, and HPF settle. */
+	vts_slif_write_dmic_cfg(priv);
+	vts_slif_write_dmic_reg(priv, 0, DMIC_AUD_ENABLE_ON);
 
 	return 0;
 }
@@ -171,6 +176,8 @@ static void vts_slif_shutdown(struct snd_pcm_substream *substream,
 {
 	struct exynos_vts_slif *priv = snd_soc_dai_get_drvdata(dai);
 
+	cancel_delayed_work_sync(&priv->unmute_work);
+	vts_slif_write_dmic_reg(priv, 0, 0);
 	pinctrl_pm_select_idle_state(priv->dev);
 	writel(0, priv->vts_sfr + VTS_SEL_PDM_REQ);
 	if (priv->micbias)
@@ -259,36 +266,33 @@ static int vts_slif_trigger(struct snd_pcm_substream *substream, int cmd,
 			    struct snd_soc_dai *dai)
 {
 	struct exynos_vts_slif *priv = snd_soc_dai_get_drvdata(dai);
-	int i;
+	unsigned long flags;
 
 	switch (cmd) {
 	case SNDRV_PCM_TRIGGER_START:
 	case SNDRV_PCM_TRIGGER_RESUME:
 	case SNDRV_PCM_TRIGGER_PAUSE_RELEASE:
+		spin_lock_irqsave(&priv->lock, flags);
 		writel(0x111, priv->slif + SLIF_CONFIG_DONE);
-		for (i = 0; i < ARRAY_SIZE(priv->dmic); i++) {
-			if (priv->dmic[i]) {
-				writel(dmic_ctrl0, priv->dmic[i]);
-				writel(0x8c6340cc, priv->dmic[i] + 4);
-				writel(0x1717, priv->dmic[i] + 8);
-				writel(0x85, priv->dmic[i] + 0x10);
-			}
-		}
-		writel(0x7, priv->slif + SLIF_INPUT_EN);
-		writel(slif_ctrl_val, priv->slif + SLIF_CTRL);
-		if (uaif6_mux >= 0 && priv->cmu_uaif6_mux && priv->cmu_uaif6_div) {
-			writel(uaif6_mux & 0x7, priv->cmu_uaif6_mux);
-			writel(0, priv->cmu_uaif6_div);
-		}
-		schedule_delayed_work(&priv->tele_work, msecs_to_jiffies(150));
+		vts_slif_write_dmic_cfg(priv);
+		vts_slif_write_dmic_reg(priv, 0, DMIC_AUD_ENABLE_ON);
+		writel(0, priv->slif + SLIF_INPUT_EN);
+		writel(SLIF_CTRL_MASTER_ON, priv->slif + SLIF_CTRL);
+		priv->running = true;
+		spin_unlock_irqrestore(&priv->lock, flags);
+		schedule_delayed_work(&priv->unmute_work,
+				      msecs_to_jiffies(SLIF_INIT_MUTE_MS));
 		return 0;
 	case SNDRV_PCM_TRIGGER_STOP:
 	case SNDRV_PCM_TRIGGER_SUSPEND:
 	case SNDRV_PCM_TRIGGER_PAUSE_PUSH:
-		cancel_delayed_work(&priv->tele_work);
+		spin_lock_irqsave(&priv->lock, flags);
+		priv->running = false;
 		writel(0, priv->slif + SLIF_CTRL);
 		writel(0, priv->slif + SLIF_INPUT_EN);
 		writel(0, priv->slif + SLIF_CONFIG_DONE);
+		spin_unlock_irqrestore(&priv->lock, flags);
+		cancel_delayed_work(&priv->unmute_work);
 		return 0;
 	default:
 		return -EINVAL;
@@ -316,8 +320,108 @@ static struct snd_soc_dai_driver vts_slif_dai = {
 	.ops = &vts_slif_dai_ops,
 };
 
+static struct exynos_vts_slif *
+vts_slif_from_kcontrol(struct snd_kcontrol *kcontrol)
+{
+	struct snd_soc_component *comp = snd_kcontrol_chip(kcontrol);
+
+	return snd_soc_component_get_drvdata(comp);
+}
+
+static int vts_slif_dmic_gain_get(struct snd_kcontrol *kcontrol,
+				  struct snd_ctl_elem_value *ucontrol)
+{
+	struct exynos_vts_slif *priv = vts_slif_from_kcontrol(kcontrol);
+
+	ucontrol->value.integer.value[0] = priv->dmic_gain;
+	return 0;
+}
+
+static int vts_slif_dmic_gain_put(struct snd_kcontrol *kcontrol,
+				  struct snd_ctl_elem_value *ucontrol)
+{
+	struct exynos_vts_slif *priv = vts_slif_from_kcontrol(kcontrol);
+	unsigned long flags;
+	u32 val = min_t(u32, ucontrol->value.integer.value[0], DMIC_AUD_GAIN_MAX);
+
+	if (priv->dmic_gain == val)
+		return 0;
+
+	spin_lock_irqsave(&priv->lock, flags);
+	priv->dmic_gain = val;
+	if (priv->running)
+		vts_slif_write_dmic_reg(priv, 4, vts_slif_dmic_ctrl_val(priv));
+	spin_unlock_irqrestore(&priv->lock, flags);
+	return 1;
+}
+
+static int vts_slif_dmic_gain_mode_get(struct snd_kcontrol *kcontrol,
+				       struct snd_ctl_elem_value *ucontrol)
+{
+	struct exynos_vts_slif *priv = vts_slif_from_kcontrol(kcontrol);
+
+	ucontrol->value.integer.value[0] = priv->dmic_gain_mode;
+	return 0;
+}
+
+static int vts_slif_dmic_gain_mode_put(struct snd_kcontrol *kcontrol,
+				       struct snd_ctl_elem_value *ucontrol)
+{
+	struct exynos_vts_slif *priv = vts_slif_from_kcontrol(kcontrol);
+	unsigned long flags;
+	u32 val = min_t(u32, ucontrol->value.integer.value[0], 0xffff);
+
+	if (priv->dmic_gain_mode == val)
+		return 0;
+
+	spin_lock_irqsave(&priv->lock, flags);
+	priv->dmic_gain_mode = val;
+	if (priv->running)
+		vts_slif_write_dmic_reg(priv, 8, priv->dmic_gain_mode);
+	spin_unlock_irqrestore(&priv->lock, flags);
+	return 1;
+}
+
+static int vts_slif_hpf_en_get(struct snd_kcontrol *kcontrol,
+			       struct snd_ctl_elem_value *ucontrol)
+{
+	struct exynos_vts_slif *priv = vts_slif_from_kcontrol(kcontrol);
+
+	ucontrol->value.integer.value[0] = priv->hpf_en;
+	return 0;
+}
+
+static int vts_slif_hpf_en_put(struct snd_kcontrol *kcontrol,
+			       struct snd_ctl_elem_value *ucontrol)
+{
+	struct exynos_vts_slif *priv = vts_slif_from_kcontrol(kcontrol);
+	unsigned long flags;
+	bool val = !!ucontrol->value.integer.value[0];
+
+	if (priv->hpf_en == val)
+		return 0;
+
+	spin_lock_irqsave(&priv->lock, flags);
+	priv->hpf_en = val;
+	if (priv->running)
+		vts_slif_write_dmic_reg(priv, 4, vts_slif_dmic_ctrl_val(priv));
+	spin_unlock_irqrestore(&priv->lock, flags);
+	return 1;
+}
+
+static const struct snd_kcontrol_new vts_slif_controls[] = {
+	SOC_SINGLE_EXT("VTS DMIC Gain", 0, 0, DMIC_AUD_GAIN_MAX, 0,
+		       vts_slif_dmic_gain_get, vts_slif_dmic_gain_put),
+	SOC_SINGLE_EXT("VTS DMIC Gain Mode", 0, 0, 0xffff, 0,
+		       vts_slif_dmic_gain_mode_get, vts_slif_dmic_gain_mode_put),
+	SOC_SINGLE_EXT("VTS DMIC HPF Enable", 0, 0, 1, 0,
+		       vts_slif_hpf_en_get, vts_slif_hpf_en_put),
+};
+
 static const struct snd_soc_component_driver vts_slif_component = {
-	.name = "exynos-vts-slif",
+	.name		= "exynos-vts-slif",
+	.controls	= vts_slif_controls,
+	.num_controls	= ARRAY_SIZE(vts_slif_controls),
 };
 
 static int exynos_vts_slif_probe(struct platform_device *pdev)
@@ -410,18 +514,20 @@ static int exynos_vts_slif_probe(struct platform_device *pdev)
 	if (IS_ERR(priv->dmic_if_div2))
 		return PTR_ERR(priv->dmic_if_div2);
 
-	priv->cmu_uaif6_mux = devm_ioremap(dev, 0x12001038, 4);
-	priv->cmu_uaif6_div = devm_ioremap(dev, 0x1200184c, 4);
-	priv->uaif6_dbg = devm_ioremap(dev, 0x12050cc0, 0x10);
+	spin_lock_init(&priv->lock);
+	INIT_DELAYED_WORK(&priv->unmute_work, vts_slif_unmute_work);
+	priv->dmic_gain = DMIC_AUD_GAIN_DEFAULT;
+	priv->dmic_gain_mode = DMIC_AUD_GAIN_MODE_DEFAULT;
+	priv->hpf_en = true;
 
 	platform_set_drvdata(pdev, priv);
-	INIT_DELAYED_WORK(&priv->tele_work, vts_slif_tele_work);
 	pm_runtime_enable(dev);
 	pm_runtime_get_sync(dev);
 
 	ret = devm_snd_soc_register_component(dev, &vts_slif_component,
 					      &vts_slif_dai, 1);
 	if (ret) {
+		cancel_delayed_work_sync(&priv->unmute_work);
 		pm_runtime_put_sync(dev);
 		pm_runtime_disable(dev);
 	}
@@ -431,6 +537,9 @@ static int exynos_vts_slif_probe(struct platform_device *pdev)
 
 static void exynos_vts_slif_remove(struct platform_device *pdev)
 {
+	struct exynos_vts_slif *priv = platform_get_drvdata(pdev);
+
+	cancel_delayed_work_sync(&priv->unmute_work);
 	pm_runtime_put_sync(&pdev->dev);
 	pm_runtime_disable(&pdev->dev);
 }

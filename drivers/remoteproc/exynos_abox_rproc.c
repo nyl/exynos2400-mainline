@@ -165,6 +165,16 @@ static void abox_raise_sgi(struct exynos_abox *abox, unsigned int sgi)
 			   (1 << 16) | (sgi & 0xf));
 }
 
+void abox_flush_cache(struct rproc *rproc)
+{
+	struct exynos_abox *abox = rproc ? rproc->priv : NULL;
+
+	if (!abox)
+		return;
+	abox_raise_sgi(abox, ABOX_SGI_FLUSH);
+}
+EXPORT_SYMBOL_GPL(abox_flush_cache);
+
 int abox_ipc_send(struct rproc *rproc, const struct abox_ipc_msg *msg, size_t size)
 {
 	struct exynos_abox *abox;

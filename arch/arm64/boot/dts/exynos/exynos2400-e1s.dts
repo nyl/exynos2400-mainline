@@ -94,7 +94,7 @@
 
 	sound {
 		compatible = "audio-graph-card2";
-		label = "Samsung Galaxy S24";
+		label = "exynos2400-e1s";
 		links = <&abox_uaif3_port>, <&abox_uaif6_port>;
 
 		multi {
@@ -673,14 +673,17 @@
 			  <&cmu_vts CLK_MOUT_VTS_DMIC>,
 			  <&cmu_vts CLK_DOUT_VTS_AUD_DMIC>,
 			  <&cmu_vts CLK_DOUT_VTS_DMIC_IF>,
-			  <&cmu_vts CLK_DOUT_VTS_DMIC_IF_DIV2>;
+			  <&cmu_vts CLK_DOUT_VTS_DMIC_IF_DIV2>,
+			  <&cmu_aud CLK_MOUT_AUD_VTS_DMIC_USER>;
 	assigned-clock-parents = <&cmu_aud CLK_MOUT_AUD_AUDIF0_USER>,
 				 <&cmu_aud CLK_MOUT_AUD_AUDIF0_USER>,
 				 <&cmu_aud CLK_MOUT_AUD_AUDIF0_USER>,
 				 <0>,
 				 <&cmu_top_vts_dmic>,
-				 <&cmu_vts CLK_MOUT_VTS_DMIC_USER>;
-	assigned-clock-rates = <0>, <0>, <0>, <12288000>, <0>, <0>, <12288000>, <6144000>, <3072000>;
+				 <&cmu_vts CLK_MOUT_VTS_DMIC_USER>,
+				 <0>, <0>, <0>,
+				 <&cmu_vts CLK_DOUT_VTS_AUD_DMIC>;
+	assigned-clock-rates = <0>, <0>, <0>, <12288000>, <0>, <0>, <12288000>, <6144000>, <3072000>, <0>;
 	status = "okay";
 
 	port {
@@ -720,7 +723,6 @@
 		abox_uaif6_port: port@6 {
 			reg = <6>;
 			format = "dsp_a";
-			bitclock-inversion;
 
 			abox_uaif6_ep: endpoint {
 				dai-tdm-slot-num = <2>;

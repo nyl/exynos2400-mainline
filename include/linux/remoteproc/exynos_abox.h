@@ -103,6 +103,7 @@ int abox_ipc_register_handler(struct rproc *rproc, u32 ipcid, abox_ipc_handler_t
 void abox_ipc_unregister_handler(struct rproc *rproc, u32 ipcid, abox_ipc_handler_t handler);
 int abox_map_buffer(struct rproc *rproc, u32 iova, phys_addr_t pa, size_t size);
 void abox_unmap_buffer(struct rproc *rproc, u32 iova, size_t size);
+void abox_flush_cache(struct rproc *rproc);
 void abox_debug_dump(struct rproc *rproc);
 
 #endif /* __LINUX_REMOTEPROC_EXYNOS_ABOX_H */

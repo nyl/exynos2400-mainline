@@ -827,7 +827,7 @@
 	cmu_top_aud_audif0: clock-cmu-top-aud-audif0 {
 		compatible = "fixed-clock";
 		#clock-cells = <0>;
-		clock-frequency = <196608000>;
+		clock-frequency = <73728000>;
 		clock-output-names = "dout_cmu_aud_audif0";
 	};
 

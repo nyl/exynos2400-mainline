@@ -84,6 +84,7 @@ struct abox_stream {
 	struct snd_pcm_substream *substream;
 	u32 buf_iova;
 	u32 hw_ptr;
+	u32 flushed_ptr;
 	bool use_direct_rdma;
 	struct hrtimer period_timer;
 	ktime_t period_ns;
