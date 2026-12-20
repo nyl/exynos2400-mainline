@@ -464,8 +464,12 @@ static void gmc_v10_0_get_vm_pde(struct amdgpu_device *adev, int level,
 		*addr = amdgpu_gmc_vram_mc2pa(adev, *addr);
 	BUG_ON(*addr & 0xFFFF00000000003FULL);
 
-	if (!adev->gmc.translate_further)
+	if (!adev->gmc.translate_further) {
+		if (adev->asic_type == CHIP_VANGOGH_LITE &&
+		    level != AMDGPU_VM_PTB && !(*flags & AMDGPU_PDE_PTE))
+			*flags &= ~AMDGPU_PTE_SYSTEM;
 		return;
+	}
 
 	if (level == AMDGPU_VM_PDB1) {
 		/* Set the block fragment size */
@@ -478,6 +482,10 @@ static void gmc_v10_0_get_vm_pde(struct amdgpu_device *adev, int level,
 		else
 			*flags |= AMDGPU_PTE_TF;
 	}
+
+	if (adev->asic_type == CHIP_VANGOGH_LITE &&
+	    level != AMDGPU_VM_PTB && !(*flags & AMDGPU_PDE_PTE))
+		*flags &= ~AMDGPU_PTE_SYSTEM;
 }
 
 static void gmc_v10_0_get_vm_pte(struct amdgpu_device *adev,
