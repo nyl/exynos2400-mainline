@@ -340,7 +340,8 @@ static int exynos_drm_platform_probe(struct platform_device *pdev)
 {
 	struct component_match *match;
 
-	pdev->dev.coherent_dma_mask = DMA_BIT_MASK(32);
+	if (dma_set_mask_and_coherent(&pdev->dev, DMA_BIT_MASK(40)))
+		pdev->dev.coherent_dma_mask = DMA_BIT_MASK(32);
 
 	match = exynos_drm_match_add(&pdev->dev);
 	if (IS_ERR(match))
