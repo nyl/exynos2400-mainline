@@ -608,7 +608,9 @@ static int amdgpu_hw_ip_info(struct amdgpu_device *adev,
 		switch (type) {
 		case AMD_IP_BLOCK_TYPE_GFX:
 			result->ip_discovery_version =
-				IP_VERSION_MAJ_MIN_REV(amdgpu_ip_version(adev, GC_HWIP, 0));
+				adev->asic_type == CHIP_VANGOGH_LITE ?
+					IP_VERSION_MAJ_MIN_REV(IP_VERSION(10, 3, 1)) :
+					IP_VERSION_MAJ_MIN_REV(amdgpu_ip_version(adev, GC_HWIP, 0));
 			break;
 		case AMD_IP_BLOCK_TYPE_SDMA:
 			result->ip_discovery_version =
@@ -968,6 +970,8 @@ int amdgpu_info_ioctl(struct drm_device *dev, void *data, struct drm_file *filp)
 		if (adev->pdev) {
 			dev_info->device_id = adev->pdev->device;
 			dev_info->pci_rev = adev->pdev->revision;
+		} else if (adev->asic_type == CHIP_VANGOGH_LITE) {
+			dev_info->device_id = 0x73A0;
 		}
 		dev_info->chip_rev = adev->rev_id;
 		dev_info->external_rev = adev->external_rev_id;

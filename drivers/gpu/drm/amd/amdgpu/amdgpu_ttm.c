@@ -1488,6 +1488,9 @@ uint64_t amdgpu_ttm_tt_pte_flags(struct amdgpu_device *adev, struct ttm_tt *ttm,
 	if (!amdgpu_ttm_tt_is_readonly(ttm))
 		flags |= AMDGPU_PTE_WRITEABLE;
 
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		flags &= ~AMDGPU_PTE_SYSTEM;
+
 	return flags;
 }
 
@@ -2169,11 +2172,12 @@ int amdgpu_ttm_init(struct amdgpu_device *adev)
 	if (adev->gmc.xgmi.connected_to_cpu)
 		adev->mman.aper_base_kaddr = ioremap_cache(adev->gmc.aper_base,
 				adev->gmc.visible_vram_size);
-	else if (adev->gmc.is_app_apu)
+	else
+#endif
+	if (adev->gmc.is_app_apu)
 		DRM_DEBUG_DRIVER(
 			"No need to ioremap when real vram size is 0\n");
 	else
-#endif
 		adev->mman.aper_base_kaddr = ioremap_wc(adev->gmc.aper_base,
 				adev->gmc.visible_vram_size);
 #endif

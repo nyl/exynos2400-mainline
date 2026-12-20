@@ -381,7 +381,7 @@ uint32_t amdgpu_device_rreg(struct amdgpu_device *adev, uint32_t reg,
 		ret = amdgpu_reg_pcie_rd32(adev, reg * 4);
 	}
 
-	trace_amdgpu_device_rreg(adev->pdev->device, reg, ret);
+	trace_amdgpu_device_rreg(adev->pdev ? adev->pdev->device : 0, reg, ret);
 
 	return ret;
 }
@@ -510,7 +510,7 @@ void amdgpu_device_wreg(struct amdgpu_device *adev, uint32_t reg, uint32_t v,
 		amdgpu_reg_pcie_wr32(adev, reg * 4, v);
 	}
 
-	trace_amdgpu_device_wreg(adev->pdev->device, reg, v);
+	trace_amdgpu_device_wreg(adev->pdev ? adev->pdev->device : 0, reg, v);
 }
 
 /**

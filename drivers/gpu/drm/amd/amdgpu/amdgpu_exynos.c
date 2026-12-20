@@ -99,6 +99,9 @@ static int amdgpu_exynos_bg3d_power_on(struct device *dev,
 	}
 
 	iounmap(cmu_g3dcore);
+	dev_info(dev, "bg3d_power_on: ctl2=0x%x status=0x%x lock=0x%x\n",
+		 readl(pwrctl + BG3D_PWRCTL_CTL2_OFFSET),
+		 status, readl(pwrctl + BG3D_PWRCTL_LOCK_OFFSET));
 	return (status & BG3D_PWRCTL_STATUS_GPU_READY_MASK) ? 0 : -ETIMEDOUT;
 }
 
@@ -181,7 +184,7 @@ static int amdgpu_exynos_devfreq_init(struct device *dev,
 	}
 
 	priv->devfreq_profile.initial_freq = clk_get_rate(priv->clk_g3d);
-	priv->devfreq_profile.polling_ms = 50;
+	priv->devfreq_profile.polling_ms = 0;
 	priv->devfreq_profile.target = amdgpu_exynos_devfreq_target;
 	priv->devfreq_profile.get_cur_freq = amdgpu_exynos_devfreq_get_cur_freq;
 
@@ -214,7 +217,7 @@ static int amdgpu_exynos_probe(struct platform_device *pdev)
 	struct amdgpu_exynos_priv *priv;
 	struct amdgpu_device *adev;
 	struct drm_device *ddev;
-	struct resource *res;
+	struct resource *res, *db_res;
 	int irq, ret;
 
 	soc_data = of_device_get_match_data(&pdev->dev);
@@ -236,6 +239,8 @@ static int amdgpu_exynos_probe(struct platform_device *pdev)
 	if (!res)
 		return -ENODEV;
 
+	db_res = platform_get_resource_byname(pdev, IORESOURCE_MEM, "doorbell");
+
 	priv->pwrctl_mmio = devm_platform_ioremap_resource_byname(pdev, "pwrctl");
 	if (IS_ERR(priv->pwrctl_mmio))
 		priv->pwrctl_mmio = NULL;
@@ -250,6 +255,7 @@ static int amdgpu_exynos_probe(struct platform_device *pdev)
 	if (irq < 0)
 		return irq;
 
+	dev_info(&pdev->dev, "amdgpu_exynos: pm_runtime + clk_g3d\n");
 	pm_runtime_enable(&pdev->dev);
 	ret = pm_runtime_resume_and_get(&pdev->dev);
 	if (ret < 0) {
@@ -261,12 +267,15 @@ static int amdgpu_exynos_probe(struct platform_device *pdev)
 	if (ret)
 		goto err_pm;
 
+	dev_info(&pdev->dev, "amdgpu_exynos: bg3d_power_on\n");
 	ret = amdgpu_exynos_bg3d_power_on(&pdev->dev, priv);
 	if (ret)
 		goto err_clk;
 
 	if (priv->sysreg_mmio)
 		writel(0x6, priv->sysreg_mmio + 0x8);
+
+	dev_info(&pdev->dev, "amdgpu_exynos: load_kms\n");
 
 	adev = devm_drm_dev_alloc(&pdev->dev, &amdgpu_partition_driver,
 				  struct amdgpu_device, ddev);
@@ -281,6 +290,10 @@ static int amdgpu_exynos_probe(struct platform_device *pdev)
 	adev->ip_versions[GC_HWIP][0] = IP_VERSION(10, 4, 0);
 	adev->rmmio_base = res->start;
 	adev->rmmio_size = resource_size(res);
+	if (db_res) {
+		adev->doorbell.base = db_res->start;
+		adev->doorbell.size = resource_size(db_res);
+	}
 	adev->irq.irq = irq;
 
 	ddev = adev_to_drm(adev);

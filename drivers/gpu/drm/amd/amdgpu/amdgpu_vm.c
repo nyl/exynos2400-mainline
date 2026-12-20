@@ -535,6 +535,9 @@ static int amdgpu_vm_init_entities(struct amdgpu_device *adev,
 {
 	int r;
 
+	if (!adev->vm_manager.vm_pte_num_scheds)
+		return 0;
+
 	r = drm_sched_entity_init(&vm->immediate, DRM_SCHED_PRIORITY_NORMAL,
 				  adev->vm_manager.vm_pte_scheds,
 				  adev->vm_manager.vm_pte_num_scheds, NULL);
@@ -557,6 +560,9 @@ error:
 /* Destroy the entities for page table updates again */
 static void amdgpu_vm_fini_entities(struct amdgpu_vm *vm)
 {
+	if (!vm->immediate.num_sched_list)
+		return;
+
 	drm_sched_entity_destroy(&vm->immediate);
 	drm_sched_entity_destroy(&vm->delayed);
 }
@@ -579,7 +585,7 @@ uint64_t amdgpu_vm_generation(struct amdgpu_device *adev, struct amdgpu_vm *vm)
 
 	result += lower_32_bits(vm->generation);
 	/* Add one if the page tables will be re-generated on next CS */
-	if (drm_sched_entity_error(&vm->delayed))
+	if (vm->delayed.num_sched_list && drm_sched_entity_error(&vm->delayed))
 		++result;
 
 	return result;
@@ -2518,6 +2524,9 @@ void amdgpu_vm_adjust_size(struct amdgpu_device *adev, uint32_t min_vm_size,
  */
 long amdgpu_vm_wait_idle(struct amdgpu_vm *vm, long timeout)
 {
+	if (!vm->immediate.num_sched_list)
+		return timeout;
+
 	timeout = drm_sched_entity_flush(&vm->immediate, timeout);
 	if (timeout <= 0)
 		return timeout;
@@ -3041,6 +3050,10 @@ void amdgpu_vm_manager_init(struct amdgpu_device *adev)
 #else
 	adev->vm_manager.vm_update_mode = 0;
 #endif
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		adev->vm_manager.vm_update_mode =
+			AMDGPU_VM_USE_CPU_FOR_GFX |
+			AMDGPU_VM_USE_CPU_FOR_COMPUTE;
 }
 
 /**

@@ -139,6 +139,11 @@ static void gfxhub_v2_1_init_gart_aperture_regs(struct amdgpu_device *adev)
 {
 	uint64_t pt_base = amdgpu_gmc_pd_addr(adev->gart.bo);
 
+	if (adev->asic_type == CHIP_VANGOGH_LITE) {
+		pt_base &= ~AMDGPU_PTE_SYSTEM;
+		pt_base |= AMDGPU_PTE_VALID | AMDGPU_PTE_SNOOPED;
+	}
+
 	gfxhub_v2_1_setup_vm_pt_regs(adev, 0, pt_base);
 
 	WREG32_SOC15(GC, 0, mmGCVM_CONTEXT0_PAGE_TABLE_START_ADDR_LO32,
@@ -273,8 +278,10 @@ static void gfxhub_v2_1_init_cache_regs(struct amdgpu_device *adev)
 	WREG32_SOC15(GC, 0, mmGCVM_L2_CNTL3, tmp);
 
 	tmp = mmGCVM_L2_CNTL4_DEFAULT;
-	tmp = REG_SET_FIELD(tmp, GCVM_L2_CNTL4, VMC_TAP_PDE_REQUEST_PHYSICAL, 0);
-	tmp = REG_SET_FIELD(tmp, GCVM_L2_CNTL4, VMC_TAP_PTE_REQUEST_PHYSICAL, 0);
+	tmp = REG_SET_FIELD(tmp, GCVM_L2_CNTL4, VMC_TAP_PDE_REQUEST_PHYSICAL,
+			    adev->asic_type == CHIP_VANGOGH_LITE ? 1 : 0);
+	tmp = REG_SET_FIELD(tmp, GCVM_L2_CNTL4, VMC_TAP_PTE_REQUEST_PHYSICAL,
+			    adev->asic_type == CHIP_VANGOGH_LITE ? 1 : 0);
 	WREG32_SOC15(GC, 0, mmGCVM_L2_CNTL4, tmp);
 
 	tmp = mmGCVM_L2_CNTL5_DEFAULT;

@@ -1799,6 +1799,9 @@ int amdgpu_dpm_is_overdrive_supported(struct amdgpu_device *adev)
 
 int amdgpu_dpm_is_overdrive_enabled(struct amdgpu_device *adev)
 {
+	if (!adev->powerplay.pp_handle)
+		return false;
+
 	if (is_support_sw_smu(adev)) {
 		struct smu_context *smu = adev->powerplay.pp_handle;
 

@@ -24,6 +24,9 @@
 #include <linux/slab.h>
 #include <linux/module.h>
 #include <linux/pci.h>
+#ifdef CONFIG_ARM64
+#include <linux/arm-smccc.h>
+#endif
 
 #include <drm/amdgpu_drm.h>
 
@@ -218,6 +221,9 @@ static int nv_query_video_codecs(struct amdgpu_device *adev, bool encode,
 	case IP_VERSION(3, 0, 0):
 	case IP_VERSION(3, 0, 64):
 	case IP_VERSION(3, 0, 192):
+		if (adev->asic_type == CHIP_VANGOGH_LITE)
+			return 0;
+
 		if (amdgpu_sriov_vf(adev)) {
 			if (adev->vcn.harvest_config & AMDGPU_VCN_HARVEST_VCN0) {
 				if (encode)
@@ -311,6 +317,9 @@ static u32 nv_get_config_memsize(struct amdgpu_device *adev)
 
 static u32 nv_get_xclk(struct amdgpu_device *adev)
 {
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		return 2560;
+
 	return adev->clock.spll.reference_freq;
 }
 
@@ -602,6 +611,16 @@ static int nv_common_early_init(struct amdgpu_ip_block *ip_block)
 {
 	struct amdgpu_device *adev = ip_block->adev;
 
+	if (adev->asic_type == CHIP_VANGOGH_LITE) {
+		adev->asic_funcs = &nv_asic_funcs;
+		adev->family = AMDGPU_FAMILY_NV;
+		adev->rev_id = 0;
+		adev->external_rev_id = 0x1;
+		adev->cg_flags = AMD_CG_SUPPORT_GFX_MGCG | AMD_CG_SUPPORT_IH_CG;
+		adev->pg_flags = 0;
+		return 0;
+	}
+
 	adev->nbio.funcs->set_reg_remap(adev);
 	adev->reg.pcie.rreg = &amdgpu_device_indirect_rreg;
 	adev->reg.pcie.wreg = &amdgpu_device_indirect_wreg;
@@ -710,6 +729,9 @@ static int nv_common_early_init(struct amdgpu_ip_block *ip_block)
 			AMD_PG_SUPPORT_JPEG |
 			AMD_PG_SUPPORT_ATHUB |
 			AMD_PG_SUPPORT_MMHUB;
+		if (adev->asic_type == CHIP_VANGOGH_LITE)
+			return 0;
+
 		if (amdgpu_sriov_vf(adev)) {
 			/* hypervisor control CG and PG enablement */
 			adev->cg_flags = 0;
@@ -894,6 +916,9 @@ static int nv_common_early_init(struct amdgpu_ip_block *ip_block)
 				    AMD_PG_SUPPORT_VCN_DPG |
 				    AMD_PG_SUPPORT_JPEG);
 
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		return 0;
+
 	if (amdgpu_sriov_vf(adev)) {
 		amdgpu_virt_init_setting(adev);
 		xgpu_nv_mailbox_set_irq_funcs(adev);
@@ -905,6 +930,9 @@ static int nv_common_early_init(struct amdgpu_ip_block *ip_block)
 static int nv_common_late_init(struct amdgpu_ip_block *ip_block)
 {
 	struct amdgpu_device *adev = ip_block->adev;
+
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		return 0;
 
 	if (amdgpu_sriov_vf(adev)) {
 		xgpu_nv_mailbox_get_irq(adev);
@@ -945,6 +973,20 @@ static int nv_common_hw_init(struct amdgpu_ip_block *ip_block)
 {
 	struct amdgpu_device *adev = ip_block->adev;
 
+	if (adev->asic_type == CHIP_VANGOGH_LITE) {
+#ifdef CONFIG_ARM64
+		struct arm_smccc_res res;
+
+		arm_smccc_smc(0x82000520, 0, 0, 0, 0, 0, 0, 0, &res);
+		if (res.a0) {
+			dev_err(adev->dev, "SMC RLC selfload failed: %ld\n",
+				res.a0);
+			return -EIO;
+		}
+#endif
+		return 0;
+	}
+
 	if (adev->nbio.funcs->apply_lc_spc_mode_wa)
 		adev->nbio.funcs->apply_lc_spc_mode_wa(adev);
 
@@ -970,6 +1012,9 @@ static int nv_common_hw_init(struct amdgpu_ip_block *ip_block)
 static int nv_common_hw_fini(struct amdgpu_ip_block *ip_block)
 {
 	struct amdgpu_device *adev = ip_block->adev;
+
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		return 0;
 
 	/* Disable the doorbell aperture and selfring doorbell aperture
 	 * separately in hw_fini because nv_enable_doorbell_aperture

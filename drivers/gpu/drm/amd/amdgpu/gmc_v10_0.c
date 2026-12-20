@@ -413,6 +413,9 @@ static void gmc_v10_0_emit_pasid_mapping(struct amdgpu_ring *ring, unsigned int 
 	struct amdgpu_device *adev = ring->adev;
 	uint32_t reg;
 
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		return;
+
 	if (ring->vm_hub == AMDGPU_GFXHUB(0))
 		reg = SOC15_REG_OFFSET(OSSSYS, 0, mmIH_VMID_0_LUT) + vmid;
 	else
@@ -689,9 +692,14 @@ static int gmc_v10_0_mc_init(struct amdgpu_device *adev)
 {
 	int r;
 
-	/* size in MB on si */
-	adev->gmc.mc_vram_size =
-		adev->nbio.funcs->get_memsize(adev) * 1024ULL * 1024ULL;
+	if (adev->asic_type == CHIP_VANGOGH_LITE) {
+		adev->gmc.is_app_apu = true;
+		adev->gmc.mc_vram_size = 0;
+	} else {
+		/* size in MB on si */
+		adev->gmc.mc_vram_size =
+			adev->nbio.funcs->get_memsize(adev) * 1024ULL * 1024ULL;
+	}
 	adev->gmc.real_vram_size = adev->gmc.mc_vram_size;
 
 	if (!(adev->flags & AMD_IS_APU)) {
@@ -748,6 +756,9 @@ static int gmc_v10_0_gart_init(struct amdgpu_device *adev)
 	adev->gart.table_size = adev->gart.num_gpu_pages * 8;
 	adev->gart.gart_pte_flags = AMDGPU_PTE_MTYPE_NV10(0ULL, MTYPE_UC) |
 				 AMDGPU_PTE_EXECUTABLE;
+
+	if (!adev->gmc.real_vram_size)
+		return amdgpu_gart_table_ram_alloc(adev);
 
 	return amdgpu_gart_table_vram_alloc(adev);
 }
@@ -902,7 +913,10 @@ static int gmc_v10_0_sw_init(struct amdgpu_ip_block *ip_block)
 err_vm_fini:
 	amdgpu_vm_manager_fini(adev);
 err_bo_fini:
-	amdgpu_gart_table_vram_free(adev);
+	if (!adev->gmc.real_vram_size)
+		amdgpu_gart_table_ram_free(adev);
+	else
+		amdgpu_gart_table_vram_free(adev);
 	amdgpu_bo_fini(adev);
 	return r;
 }
@@ -916,7 +930,10 @@ err_bo_fini:
  */
 static void gmc_v10_0_gart_fini(struct amdgpu_device *adev)
 {
-	amdgpu_gart_table_vram_free(adev);
+	if (!adev->gmc.real_vram_size)
+		amdgpu_gart_table_ram_free(adev);
+	else
+		amdgpu_gart_table_vram_free(adev);
 }
 
 static int gmc_v10_0_sw_fini(struct amdgpu_ip_block *ip_block)

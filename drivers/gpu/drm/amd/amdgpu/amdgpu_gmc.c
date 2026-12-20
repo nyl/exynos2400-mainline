@@ -117,7 +117,12 @@ void amdgpu_gmc_get_pde_for_bo(struct amdgpu_bo *bo, int level,
 
 	switch (bo->tbo.resource->mem_type) {
 	case TTM_PL_TT:
-		*addr = bo->tbo.ttm->dma_address[0];
+		if (bo->tbo.ttm->dma_address)
+			*addr = bo->tbo.ttm->dma_address[0];
+		else if (bo->tbo.ttm->sg)
+			*addr = sg_dma_address(bo->tbo.ttm->sg->sgl);
+		else
+			*addr = 0;
 		break;
 	case TTM_PL_VRAM:
 		*addr = amdgpu_bo_gpu_offset(bo);
@@ -1941,6 +1946,9 @@ int amdgpu_gmc_get_vram_info(struct amdgpu_device *adev,
 		int *vram_width, int *vram_type, int *vram_vendor)
 {
 	int ret = 0;
+
+	if (!adev->bios)
+		return 0;
 
 	if (adev->flags & AMD_IS_APU)
 		return amdgpu_atomfirmware_get_integrated_system_info(adev,

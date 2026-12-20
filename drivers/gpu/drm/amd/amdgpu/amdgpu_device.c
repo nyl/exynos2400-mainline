@@ -948,6 +948,9 @@ u32 amdgpu_device_get_rev_id(struct amdgpu_device *adev)
 
 static uint32_t amdgpu_device_get_vbios_flags(struct amdgpu_device *adev)
 {
+	if (!adev->pdev)
+		return AMDGPU_VBIOS_SKIP;
+
 	if (amdgpu_virt_vram_is_spm(adev))
 		return AMDGPU_VBIOS_OPTIONAL;
 
@@ -1305,7 +1308,7 @@ bool amdgpu_device_is_removable(struct amdgpu_device *adev)
 {
 	/* older TB systems don't set dev_is_removable so check both here */
 	if (dev_is_removable(adev->dev) ||
-	    pci_is_thunderbolt_attached(adev->pdev))
+	    (adev->pdev && pci_is_thunderbolt_attached(adev->pdev)))
 		return true;
 
 	return false;
@@ -1983,6 +1986,9 @@ static void amdgpu_uid_fini(struct amdgpu_device *adev)
 static void amdgpu_device_init_pcie_links(struct amdgpu_device *adev)
 {
 	struct pci_dev *swds, *swus;
+
+	if (!adev->pdev)
+		return;
 
 	adev->link_dev = adev->pdev;
 	adev->link_partner = pci_upstream_bridge(adev->link_dev);
@@ -3642,7 +3648,7 @@ static bool amdgpu_device_asic_has_dc_support(struct pci_dev *pdev,
  */
 bool amdgpu_device_has_dc_support(struct amdgpu_device *adev)
 {
-	if (adev->enable_virtual_display ||
+	if (!adev->pdev || adev->enable_virtual_display ||
 	    (adev->harvest_ip_mask & AMD_HARVEST_IP_DMU_MASK))
 		return false;
 
@@ -6713,10 +6719,9 @@ bool amdgpu_device_load_pci_state(struct pci_dev *pdev)
 void amdgpu_device_flush_hdp(struct amdgpu_device *adev,
 		struct amdgpu_ring *ring)
 {
-#ifdef CONFIG_X86_64
-	if ((adev->flags & AMD_IS_APU) && !amdgpu_passthrough(adev))
+	if (adev->asic_type == CHIP_VANGOGH_LITE ||
+	    ((adev->flags & AMD_IS_APU) && !amdgpu_passthrough(adev) && IS_ENABLED(CONFIG_X86_64)))
 		return;
-#endif
 	if (adev->gmc.xgmi.connected_to_cpu)
 		return;
 
@@ -6736,10 +6741,9 @@ void amdgpu_device_flush_hdp(struct amdgpu_device *adev,
 void amdgpu_device_invalidate_hdp(struct amdgpu_device *adev,
 		struct amdgpu_ring *ring)
 {
-#ifdef CONFIG_X86_64
-	if ((adev->flags & AMD_IS_APU) && !amdgpu_passthrough(adev))
+	if (adev->asic_type == CHIP_VANGOGH_LITE ||
+	    ((adev->flags & AMD_IS_APU) && !amdgpu_passthrough(adev) && IS_ENABLED(CONFIG_X86_64)))
 		return;
-#endif
 	if (adev->gmc.xgmi.connected_to_cpu)
 		return;
 

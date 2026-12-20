@@ -3040,7 +3040,7 @@ void amdgpu_gfx_profile_ring_begin_use(struct amdgpu_ring *ring)
 	enum PP_SMC_POWER_PROFILE profile;
 	int r;
 
-	if (amdgpu_dpm_is_overdrive_enabled(adev))
+	if (!adev->pm.dpm_enabled || amdgpu_dpm_is_overdrive_enabled(adev))
 		return;
 
 	if (adev->gfx.num_gfx_rings)
@@ -3074,7 +3074,7 @@ void amdgpu_gfx_profile_ring_end_use(struct amdgpu_ring *ring)
 {
 	struct amdgpu_device *adev = ring->adev;
 
-	if (amdgpu_dpm_is_overdrive_enabled(adev))
+	if (!adev->pm.dpm_enabled || amdgpu_dpm_is_overdrive_enabled(adev))
 		return;
 
 	if (atomic_dec_and_test(&ring->adev->gfx.total_submission_cnt))

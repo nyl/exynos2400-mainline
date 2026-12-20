@@ -159,8 +159,11 @@ int amdgpu_doorbell_create_kernel_doorbells(struct amdgpu_device *adev)
 	size = ALIGN(adev->doorbell.num_kernel_doorbells * sizeof(u32), PAGE_SIZE);
 
 	/* Allocate an extra page for MES kernel usages (ring test) */
-	adev->mes.db_start_dw_offset = size / sizeof(u32);
-	size += PAGE_SIZE;
+	if (adev->asic_type != CHIP_VANGOGH_LITE &&
+	    size + PAGE_SIZE <= adev->doorbell.size) {
+		adev->mes.db_start_dw_offset = size / sizeof(u32);
+		size += PAGE_SIZE;
+	}
 
 	r = amdgpu_bo_create_kernel(adev,
 				    size,
@@ -201,14 +204,20 @@ int amdgpu_doorbell_init(struct amdgpu_device *adev)
 		return 0;
 	}
 
-	if (pci_resource_flags(adev->pdev, 2) & IORESOURCE_UNSET)
-		return -EINVAL;
+	if (adev->pdev) {
+		if (pci_resource_flags(adev->pdev, 2) & IORESOURCE_UNSET)
+			return -EINVAL;
 
-	amdgpu_asic_init_doorbell_index(adev);
+		amdgpu_asic_init_doorbell_index(adev);
 
-	/* doorbell bar mapping */
-	adev->doorbell.base = pci_resource_start(adev->pdev, 2);
-	adev->doorbell.size = pci_resource_len(adev->pdev, 2);
+		/* doorbell bar mapping */
+		adev->doorbell.base = pci_resource_start(adev->pdev, 2);
+		adev->doorbell.size = pci_resource_len(adev->pdev, 2);
+	} else {
+		amdgpu_asic_init_doorbell_index(adev);
+		if (!adev->doorbell.size)
+			return -EINVAL;
+	}
 
 	adev->doorbell.num_kernel_doorbells =
 		min_t(u32, adev->doorbell.size / sizeof(u32),
@@ -223,8 +232,13 @@ int amdgpu_doorbell_init(struct amdgpu_device *adev)
 	 * doorbells are in the first page. So with paging queue enabled,
 	 * the max num_kernel_doorbells should + 1 page (0x400 in dword)
 	 */
-	if (adev->asic_type >= CHIP_VEGA10)
+	if (adev->asic_type >= CHIP_VEGA10 &&
+	    adev->asic_type != CHIP_VANGOGH_LITE)
 		adev->doorbell.num_kernel_doorbells += 0x400;
+
+	adev->doorbell.num_kernel_doorbells =
+		min_t(u32, adev->doorbell.num_kernel_doorbells,
+		      adev->doorbell.size / sizeof(u32));
 
 	return 0;
 }
