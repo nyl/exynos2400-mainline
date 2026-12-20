@@ -68,7 +68,8 @@ gmc_v10_0_vm_fault_interrupt_state(struct amdgpu_device *adev,
 	switch (state) {
 	case AMDGPU_IRQ_STATE_DISABLE:
 		/* MM HUB */
-		amdgpu_gmc_set_vm_fault_masks(adev, AMDGPU_MMHUB0(0), false);
+		if (adev->mmhub.funcs)
+			amdgpu_gmc_set_vm_fault_masks(adev, AMDGPU_MMHUB0(0), false);
 		/* GFX HUB */
 		/* This works because this interrupt is only
 		 * enabled at init/resume and disabled in
@@ -80,7 +81,8 @@ gmc_v10_0_vm_fault_interrupt_state(struct amdgpu_device *adev,
 		break;
 	case AMDGPU_IRQ_STATE_ENABLE:
 		/* MM HUB */
-		amdgpu_gmc_set_vm_fault_masks(adev, AMDGPU_MMHUB0(0), true);
+		if (adev->mmhub.funcs)
+			amdgpu_gmc_set_vm_fault_masks(adev, AMDGPU_MMHUB0(0), true);
 		/* GFX HUB */
 		/* This works because this interrupt is only
 		 * enabled at init/resume and disabled in
@@ -579,6 +581,11 @@ static void gmc_v10_0_set_umc_funcs(struct amdgpu_device *adev)
 
 static void gmc_v10_0_set_mmhub_funcs(struct amdgpu_device *adev)
 {
+	if (adev->asic_type == CHIP_VANGOGH_LITE) {
+		adev->mmhub.funcs = NULL;
+		return;
+	}
+
 	switch (amdgpu_ip_version(adev, MMHUB_HWIP, 0)) {
 	case IP_VERSION(2, 3, 0):
 	case IP_VERSION(2, 4, 0):
@@ -602,6 +609,7 @@ static void gmc_v10_0_set_gfxhub_funcs(struct amdgpu_device *adev)
 	case IP_VERSION(10, 3, 6):
 	case IP_VERSION(10, 3, 3):
 	case IP_VERSION(10, 3, 7):
+	case IP_VERSION(10, 4, 0):
 		adev->gfxhub.funcs = &gfxhub_v2_1_funcs;
 		break;
 	default:
@@ -691,8 +699,10 @@ static int gmc_v10_0_mc_init(struct amdgpu_device *adev)
 		if (r)
 			return r;
 	}
-	adev->gmc.aper_base = pci_resource_start(adev->pdev, 0);
-	adev->gmc.aper_size = pci_resource_len(adev->pdev, 0);
+	if (adev->pdev) {
+		adev->gmc.aper_base = pci_resource_start(adev->pdev, 0);
+		adev->gmc.aper_size = pci_resource_len(adev->pdev, 0);
+	}
 
 #ifdef CONFIG_X86_64
 	if ((adev->flags & AMD_IS_APU) && !amdgpu_passthrough(adev)) {
@@ -749,7 +759,8 @@ static int gmc_v10_0_sw_init(struct amdgpu_ip_block *ip_block)
 
 	adev->gfxhub.funcs->init(adev);
 
-	adev->mmhub.funcs->init(adev);
+	if (adev->mmhub.funcs)
+		adev->mmhub.funcs->init(adev);
 
 	spin_lock_init(&adev->gmc.invalidate_lock);
 
@@ -800,8 +811,10 @@ static int gmc_v10_0_sw_init(struct amdgpu_ip_block *ip_block)
 	case IP_VERSION(10, 3, 6):
 	case IP_VERSION(10, 3, 3):
 	case IP_VERSION(10, 3, 7):
+	case IP_VERSION(10, 4, 0):
 		set_bit(AMDGPU_GFXHUB(0), adev->vmhubs_mask);
-		set_bit(AMDGPU_MMHUB0(0), adev->vmhubs_mask);
+		if (adev->mmhub.funcs)
+			set_bit(AMDGPU_MMHUB0(0), adev->vmhubs_mask);
 		/*
 		 * To fulfill 4-level page support,
 		 * vm size is 256TB (48bit), maximum size of Navi10/Navi14/Navi12,
@@ -814,12 +827,14 @@ static int gmc_v10_0_sw_init(struct amdgpu_ip_block *ip_block)
 	}
 
 	/* This interrupt is VMC page fault.*/
-	r = amdgpu_irq_add_id(adev, SOC15_IH_CLIENTID_VMC,
-			      VMC_1_0__SRCID__VM_FAULT,
-			      &adev->gmc.vm_fault);
+	if (adev->mmhub.funcs) {
+		r = amdgpu_irq_add_id(adev, SOC15_IH_CLIENTID_VMC,
+				      VMC_1_0__SRCID__VM_FAULT,
+				      &adev->gmc.vm_fault);
 
-	if (r)
-		return r;
+		if (r)
+			return r;
+	}
 
 	r = amdgpu_irq_add_id(adev, SOC15_IH_CLIENTID_UTCL2,
 			      UTCL2_1_0__SRCID__FAULT,
@@ -943,11 +958,14 @@ static int gmc_v10_0_gart_enable(struct amdgpu_device *adev)
 			return r;
 	}
 
-	r = adev->mmhub.funcs->gart_enable(adev);
-	if (r)
-		return r;
+	if (adev->mmhub.funcs) {
+		r = adev->mmhub.funcs->gart_enable(adev);
+		if (r)
+			return r;
+	}
 
-	adev->hdp.funcs->init_registers(adev);
+	if (adev->hdp.funcs)
+		adev->hdp.funcs->init_registers(adev);
 
 	/* Flush HDP after it is initialized */
 	amdgpu_device_flush_hdp(adev, NULL);
@@ -956,8 +974,10 @@ static int gmc_v10_0_gart_enable(struct amdgpu_device *adev)
 
 	if (!adev->in_s0ix)
 		adev->gfxhub.funcs->set_fault_enable_default(adev, value);
-	adev->mmhub.funcs->set_fault_enable_default(adev, value);
-	gmc_v10_0_flush_gpu_tlb(adev, 0, AMDGPU_MMHUB0(0), 0);
+	if (adev->mmhub.funcs) {
+		adev->mmhub.funcs->set_fault_enable_default(adev, value);
+		gmc_v10_0_flush_gpu_tlb(adev, 0, AMDGPU_MMHUB0(0), 0);
+	}
 	if (!adev->in_s0ix)
 		gmc_v10_0_flush_gpu_tlb(adev, 0, AMDGPU_GFXHUB(0), 0);
 
@@ -1012,7 +1032,8 @@ static void gmc_v10_0_gart_disable(struct amdgpu_device *adev)
 {
 	if (!adev->in_s0ix)
 		adev->gfxhub.funcs->gart_disable(adev);
-	adev->mmhub.funcs->gart_disable(adev);
+	if (adev->mmhub.funcs)
+		adev->mmhub.funcs->gart_disable(adev);
 }
 
 static int gmc_v10_0_hw_fini(struct amdgpu_ip_block *ip_block)
@@ -1079,9 +1100,11 @@ static int gmc_v10_0_set_clockgating_state(struct amdgpu_ip_block *ip_block,
 		return 0;
 	}
 
-	r = adev->mmhub.funcs->set_clockgating(adev, state);
-	if (r)
-		return r;
+	if (adev->mmhub.funcs) {
+		r = adev->mmhub.funcs->set_clockgating(adev, state);
+		if (r)
+			return r;
+	}
 
 	if (amdgpu_ip_version(adev, ATHUB_HWIP, 0) >= IP_VERSION(2, 1, 0))
 		return athub_v2_1_set_clockgating(adev, state);
@@ -1097,7 +1120,8 @@ static void gmc_v10_0_get_clockgating_state(struct amdgpu_ip_block *ip_block, u6
 	    amdgpu_ip_version(adev, GC_HWIP, 0) == IP_VERSION(10, 1, 4))
 		return;
 
-	adev->mmhub.funcs->get_clockgating(adev, flags);
+	if (adev->mmhub.funcs)
+		adev->mmhub.funcs->get_clockgating(adev, flags);
 
 	if (amdgpu_ip_version(adev, ATHUB_HWIP, 0) >= IP_VERSION(2, 1, 0))
 		athub_v2_1_get_clockgating(adev, flags);

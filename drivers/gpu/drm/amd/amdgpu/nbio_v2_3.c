@@ -102,6 +102,9 @@ static void nbio_v2_3_mc_access_enable(struct amdgpu_device *adev, bool enable)
 
 static u32 nbio_v2_3_get_memsize(struct amdgpu_device *adev)
 {
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		return 0;
+
 	return RREG32_SOC15(NBIO, 0, mmRCC_DEV0_EPF0_RCC_CONFIG_MEMSIZE);
 }
 

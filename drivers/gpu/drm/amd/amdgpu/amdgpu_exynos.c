@@ -7,11 +7,15 @@
 
 #include <linux/clk.h>
 #include <linux/delay.h>
+#include <linux/devfreq.h>
+#include <linux/devfreq_cooling.h>
 #include <linux/io.h>
 #include <linux/mod_devicetable.h>
 #include <linux/of.h>
 #include <linux/platform_device.h>
+#include <linux/pm_opp.h>
 #include <linux/pm_runtime.h>
+#include <linux/thermal.h>
 
 #include <drm/drm_drv.h>
 
@@ -37,6 +41,9 @@ struct amdgpu_exynos_priv {
 	void __iomem *sysreg_mmio;
 	void __iomem *pwrctl_mmio;
 	struct clk *clk_g3d;
+	struct devfreq *devfreq;
+	struct devfreq_dev_profile devfreq_profile;
+	struct thermal_cooling_device *cdev;
 	const struct amdgpu_exynos_soc_data *soc_data;
 };
 
@@ -106,6 +113,97 @@ static int amdgpu_exynos_set_ip_blocks(struct amdgpu_device *adev)
 	amdgpu_device_ip_block_add(adev, &gmc_v10_0_ip_block);
 	amdgpu_device_ip_block_add(adev, &vangogh_lite_ih_ip_block);
 	amdgpu_device_ip_block_add(adev, &gfx_v10_0_ip_block);
+
+	return 0;
+}
+
+static int amdgpu_exynos_devfreq_target(struct device *dev, unsigned long *freq,
+				       u32 flags)
+{
+	struct amdgpu_exynos_priv *priv =
+		container_of(dev_get_platdata(dev), struct amdgpu_exynos_priv,
+			     devfreq_profile);
+	struct dev_pm_opp *opp;
+	unsigned long target_freq;
+	int ret;
+
+	opp = devfreq_recommended_opp(dev, freq, flags);
+	if (IS_ERR(opp))
+		return PTR_ERR(opp);
+
+	target_freq = dev_pm_opp_get_freq(opp);
+	dev_pm_opp_put(opp);
+
+	ret = clk_set_rate(priv->clk_g3d, target_freq);
+	if (!ret)
+		*freq = target_freq;
+
+	return ret;
+}
+
+static int amdgpu_exynos_devfreq_get_cur_freq(struct device *dev,
+					     unsigned long *freq)
+{
+	struct amdgpu_exynos_priv *priv =
+		container_of(dev_get_platdata(dev), struct amdgpu_exynos_priv,
+			     devfreq_profile);
+
+	*freq = clk_get_rate(priv->clk_g3d);
+	return 0;
+}
+
+static int amdgpu_exynos_devfreq_init(struct device *dev,
+				      struct amdgpu_exynos_priv *priv)
+{
+	int count, i, ret;
+	u32 *freqs;
+
+	if (!IS_ENABLED(CONFIG_PM_DEVFREQ) || !priv->clk_g3d)
+		return 0;
+
+	count = of_property_count_u32_elems(dev->of_node, "freq_table");
+	if (count > 0) {
+		freqs = kcalloc(count, sizeof(*freqs), GFP_KERNEL);
+		if (!freqs)
+			return -ENOMEM;
+
+		ret = of_property_read_u32_array(dev->of_node, "freq_table",
+						  freqs, count);
+		if (!ret) {
+			for (i = 0; i < count; i++)
+				dev_pm_opp_add(dev, (unsigned long)freqs[i] * 1000, 0);
+		}
+		kfree(freqs);
+	} else {
+		ret = devm_pm_opp_of_add_table(dev);
+		if (ret)
+			return 0;
+	}
+
+	priv->devfreq_profile.initial_freq = clk_get_rate(priv->clk_g3d);
+	priv->devfreq_profile.polling_ms = 50;
+	priv->devfreq_profile.target = amdgpu_exynos_devfreq_target;
+	priv->devfreq_profile.get_cur_freq = amdgpu_exynos_devfreq_get_cur_freq;
+
+	dev->platform_data = &priv->devfreq_profile;
+	priv->devfreq = devm_devfreq_add_device(dev, &priv->devfreq_profile,
+						DEVFREQ_GOV_SIMPLE_ONDEMAND,
+						NULL);
+	if (IS_ERR(priv->devfreq)) {
+		dev_warn(dev, "Failed to register devfreq: %ld\n",
+			 PTR_ERR(priv->devfreq));
+		priv->devfreq = NULL;
+		return 0;
+	}
+
+	if (IS_ENABLED(CONFIG_DEVFREQ_THERMAL)) {
+		priv->cdev = devfreq_cooling_register(priv->devfreq);
+		if (IS_ERR(priv->cdev)) {
+			dev_warn(dev, "Failed to register cooling device: %ld\n",
+				 PTR_ERR(priv->cdev));
+			priv->cdev = NULL;
+		}
+	}
 
 	return 0;
 }
@@ -180,6 +278,7 @@ static int amdgpu_exynos_probe(struct platform_device *pdev)
 	adev->dev = &pdev->dev;
 	adev->pdev = NULL;
 	adev->asic_type = soc_data->asic_type;
+	adev->ip_versions[GC_HWIP][0] = IP_VERSION(10, 4, 0);
 	adev->rmmio_base = res->start;
 	adev->rmmio_size = resource_size(res);
 	adev->irq.irq = irq;
@@ -199,6 +298,8 @@ static int amdgpu_exynos_probe(struct platform_device *pdev)
 	if (ret)
 		goto err_unload;
 
+	amdgpu_exynos_devfreq_init(&pdev->dev, priv);
+
 	return 0;
 
 err_unload:
@@ -214,6 +315,12 @@ err_pm:
 static void amdgpu_exynos_remove(struct platform_device *pdev)
 {
 	struct drm_device *ddev = platform_get_drvdata(pdev);
+	struct amdgpu_exynos_priv *priv =
+		container_of(dev_get_platdata(&pdev->dev),
+			     struct amdgpu_exynos_priv, devfreq_profile);
+
+	if (IS_ENABLED(CONFIG_DEVFREQ_THERMAL) && priv->cdev)
+		devfreq_cooling_unregister(priv->cdev);
 
 	drm_dev_unregister(ddev);
 	amdgpu_driver_unload_kms(ddev);

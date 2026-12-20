@@ -21,7 +21,9 @@
  *
  */
 
+#include <linux/arm-smccc.h>
 #include <linux/delay.h>
+#include <linux/io.h>
 #include <linux/kernel.h>
 #include <linux/firmware.h>
 #include <linux/module.h>
@@ -31,6 +33,7 @@
 #include "amdgpu_psp.h"
 #include "nv.h"
 #include "nvd.h"
+#include "vangogh_lite_reg.h"
 
 #include "gc/gc_10_1_0_offset.h"
 #include "gc/gc_10_1_0_sh_mask.h"
@@ -4208,6 +4211,50 @@ static void gfx_v10_0_check_gfxoff_flag(struct amdgpu_device *adev)
 	}
 }
 
+#define VANGOGH_LITE_FW_BUF_ADDR	0x8ff00000ULL
+#define VANGOGH_LITE_FW_BUF_SIZE	0xe0000
+
+static int gfx_v10_0_init_vangogh_lite_microcode(struct amdgpu_device *adev)
+{
+	struct arm_smccc_res res;
+	void *ptr;
+	int err;
+
+	if (!adev->gfx.rlc.rlc_autoload_ptr) {
+		ptr = memremap(VANGOGH_LITE_FW_BUF_ADDR,
+			       VANGOGH_LITE_FW_BUF_SIZE, MEMREMAP_WC);
+		if (!ptr)
+			return -ENOMEM;
+		memset_io(ptr, 0, VANGOGH_LITE_FW_BUF_SIZE);
+		adev->gfx.rlc.rlc_autoload_ptr = ptr;
+		adev->gfx.rlc.rlc_autoload_gpu_addr = VANGOGH_LITE_FW_BUF_ADDR;
+	}
+
+	err = request_firmware_into_buf(&adev->gfx.rlc_fw,
+					"amdgpu/vangogh_lite_unified_evt1.bin",
+					adev->dev,
+					adev->gfx.rlc.rlc_autoload_ptr,
+					VANGOGH_LITE_FW_BUF_SIZE);
+	if (err == -ENOENT)
+		err = request_firmware_into_buf(&adev->gfx.rlc_fw,
+						"sgpu/vangogh_lite_unified_evt1.bin",
+						adev->dev,
+						adev->gfx.rlc.rlc_autoload_ptr,
+						VANGOGH_LITE_FW_BUF_SIZE);
+	if (err)
+		return err;
+
+	arm_smccc_smc(0x82000520, 0x10000,
+		      adev->gfx.rlc.rlc_autoload_gpu_addr,
+		      VANGOGH_LITE_FW_BUF_SIZE, 0, 0, 0, 0, &res);
+	if (res.a0) {
+		dev_err(adev->dev, "SMC firmware auth failed: %ld\n", res.a0);
+		return -EIO;
+	}
+
+	return 0;
+}
+
 static int gfx_v10_0_init_microcode(struct amdgpu_device *adev)
 {
 	char fw_name[53];
@@ -4219,6 +4266,9 @@ static int gfx_v10_0_init_microcode(struct amdgpu_device *adev)
 	uint16_t version_minor;
 
 	DRM_DEBUG("\n");
+
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		return gfx_v10_0_init_vangogh_lite_microcode(adev);
 
 	if (amdgpu_ip_version(adev, GC_HWIP, 0) == IP_VERSION(10, 1, 1) &&
 	    (!(adev->pdev->device == 0x7340 && adev->pdev->revision != 0x00)))
@@ -4607,6 +4657,7 @@ static void gfx_v10_0_gpu_early_init(struct amdgpu_device *adev)
 	case IP_VERSION(10, 3, 6):
 	case IP_VERSION(10, 3, 3):
 	case IP_VERSION(10, 3, 7):
+	case IP_VERSION(10, 4, 0):
 		adev->gfx.config.max_hw_contexts = 8;
 		adev->gfx.config.sc_prim_fifo_size_frontend = 0x20;
 		adev->gfx.config.sc_prim_fifo_size_backend = 0x100;
@@ -4794,6 +4845,14 @@ static int gfx_v10_0_sw_init(struct amdgpu_ip_block *ip_block)
 		adev->gfx.mec.num_pipe_per_mec = 4;
 		adev->gfx.mec.num_queue_per_pipe = 4;
 		break;
+	case IP_VERSION(10, 4, 0):
+		adev->gfx.me.num_me = 1;
+		adev->gfx.me.num_pipe_per_me = 1;
+		adev->gfx.me.num_queue_per_pipe = 4;
+		adev->gfx.mec.num_mec = 1;
+		adev->gfx.mec.num_pipe_per_mec = 1;
+		adev->gfx.mec.num_queue_per_pipe = 4;
+		break;
 	default:
 		adev->gfx.me.num_me = 1;
 		adev->gfx.me.num_pipe_per_me = 1;
@@ -4873,11 +4932,13 @@ static int gfx_v10_0_sw_init(struct amdgpu_ip_block *ip_block)
 	}
 
 	/* KIQ event */
-	r = amdgpu_irq_add_id(adev, SOC15_IH_CLIENTID_GRBM_CP,
-			      GFX_10_1__SRCID__CP_IB2_INTERRUPT_PKT,
-			      &adev->gfx.kiq[0].irq);
-	if (r)
-		return r;
+	if (adev->asic_type != CHIP_VANGOGH_LITE) {
+		r = amdgpu_irq_add_id(adev, SOC15_IH_CLIENTID_GRBM_CP,
+				      GFX_10_1__SRCID__CP_IB2_INTERRUPT_PKT,
+				      &adev->gfx.kiq[0].irq);
+		if (r)
+			return r;
+	}
 
 	/* EOP Event */
 	r = amdgpu_irq_add_id(adev, SOC15_IH_CLIENTID_GRBM_CP,
@@ -5037,8 +5098,10 @@ static int gfx_v10_0_sw_fini(struct amdgpu_ip_block *ip_block)
 
 	amdgpu_gfx_mqd_sw_fini(adev, 0);
 
-	amdgpu_gfx_kiq_free_ring(&adev->gfx.kiq[0].ring);
-	amdgpu_gfx_kiq_fini(adev, 0);
+	if (adev->asic_type != CHIP_VANGOGH_LITE) {
+		amdgpu_gfx_kiq_free_ring(&adev->gfx.kiq[0].ring);
+		amdgpu_gfx_kiq_fini(adev, 0);
+	}
 
 	amdgpu_gfx_cleaner_shader_sw_fini(adev);
 
@@ -5694,6 +5757,9 @@ static int gfx_v10_0_rlc_backdoor_autoload_buffer_init(struct amdgpu_device *ade
 	int r;
 	uint32_t total_size;
 
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		return 0;
+
 	total_size = gfx_v10_0_calc_toc_total_size(adev);
 
 	r = amdgpu_bo_create_reserved(adev, total_size, PAGE_SIZE,
@@ -5711,6 +5777,14 @@ static int gfx_v10_0_rlc_backdoor_autoload_buffer_init(struct amdgpu_device *ade
 
 static void gfx_v10_0_rlc_backdoor_autoload_buffer_fini(struct amdgpu_device *adev)
 {
+	if (adev->asic_type == CHIP_VANGOGH_LITE) {
+		if (adev->gfx.rlc.rlc_autoload_ptr) {
+			memunmap(adev->gfx.rlc.rlc_autoload_ptr);
+			adev->gfx.rlc.rlc_autoload_ptr = NULL;
+		}
+		return;
+	}
+
 	amdgpu_bo_free_kernel(&adev->gfx.rlc.rlc_toc_bo,
 			      &adev->gfx.rlc.rlc_toc_gpu_addr,
 			      (void **)&adev->gfx.rlc.rlc_toc_buf);
@@ -7697,9 +7771,15 @@ static int gfx_v10_0_early_init(struct amdgpu_ip_block *ip_block)
 	case IP_VERSION(10, 3, 7):
 		adev->gfx.num_gfx_rings = GFX10_NUM_GFX_RINGS_Sienna_Cichlid;
 		break;
+	case IP_VERSION(10, 4, 0):
+		adev->gfx.num_gfx_rings = GFX10_NUM_GFX_RINGS_NV1X;
+		break;
 	default:
 		break;
 	}
+
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		adev->firmware.load_type = AMDGPU_FW_LOAD_RLC_BACKDOOR_AUTO;
 
 	adev->gfx.num_compute_rings = min(amdgpu_gfx_get_num_kcq(adev),
 					  AMDGPU_MAX_COMPUTE_RINGS);
@@ -7795,6 +7875,11 @@ static void gfx_v10_0_update_medium_grain_clock_gating(struct amdgpu_device *ade
 						      bool enable)
 {
 	uint32_t data, def;
+
+	if (adev->asic_type == CHIP_VANGOGH_LITE) {
+		vangogh_lite_gc_update_median_grain_clock_gating(adev, enable);
+		return;
+	}
 
 	if (!(adev->cg_flags & (AMD_CG_SUPPORT_GFX_MGCG | AMD_CG_SUPPORT_GFX_MGLS)))
 		return;
