@@ -1097,6 +1097,7 @@
 			reboot: syscon-reboot {
 				compatible = "syscon-reboot";
 				offset = <0x3c00>; /* SYSTEM_CONFIGURATION */
+				mask = <0x2>;
 				value = <0x2>; /* SWRESET */
 				/* PSCI SYSTEM_RESET does not return on this firmware */
 				priority = <255>;
