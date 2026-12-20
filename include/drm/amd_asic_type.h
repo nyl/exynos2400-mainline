@@ -65,7 +65,8 @@ enum amd_asic_type {
 	CHIP_DIMGREY_CAVEFISH,	/* 33 */
 	CHIP_BEIGE_GOBY,	/* 34 */
 	CHIP_YELLOW_CARP,	/* 35 */
-	CHIP_IP_DISCOVERY,	/* 36 */
+	CHIP_VANGOGH_LITE,	/* 36 */
+	CHIP_IP_DISCOVERY,	/* 37 */
 	CHIP_LAST,
 };
 

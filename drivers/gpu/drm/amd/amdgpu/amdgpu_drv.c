@@ -3318,12 +3318,21 @@ static int __init amdgpu_init(void)
 	}
 
 	/* let modprobe override vga console setting */
-	r = pci_register_driver(&amdgpu_kms_pci_driver);
+	if (IS_ENABLED(CONFIG_DRM_AMDGPU_PCI)) {
+		r = pci_register_driver(&amdgpu_kms_pci_driver);
+		if (r)
+			goto error_fini_kfd;
+	}
+
+	r = amdgpu_exynos_register();
 	if (r)
-		goto error_fini_kfd;
+		goto error_unreg_pci;
 
 	return 0;
 
+error_unreg_pci:
+	if (IS_ENABLED(CONFIG_DRM_AMDGPU_PCI))
+		pci_unregister_driver(&amdgpu_kms_pci_driver);
 error_fini_kfd:
 	amdgpu_amdkfd_fini();
 error_release_acpi:
@@ -3344,7 +3353,9 @@ static void __exit amdgpu_exit(void)
 	 * for their KFD state to be released.
 	 */
 	amdgpu_amdkfd_fini();
-	pci_unregister_driver(&amdgpu_kms_pci_driver);
+	amdgpu_exynos_unregister();
+	if (IS_ENABLED(CONFIG_DRM_AMDGPU_PCI))
+		pci_unregister_driver(&amdgpu_kms_pci_driver);
 	amdgpu_acpi_release();
 	amdgpu_unregister_atpx_handler();
 	amdgpu_sync_fini();

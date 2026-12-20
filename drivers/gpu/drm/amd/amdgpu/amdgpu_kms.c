@@ -965,10 +965,12 @@ int amdgpu_info_ioctl(struct drm_device *dev, void *data, struct drm_file *filp)
 		if (!dev_info)
 			return -ENOMEM;
 
-		dev_info->device_id = adev->pdev->device;
+		if (adev->pdev) {
+			dev_info->device_id = adev->pdev->device;
+			dev_info->pci_rev = adev->pdev->revision;
+		}
 		dev_info->chip_rev = adev->rev_id;
 		dev_info->external_rev = adev->external_rev_id;
-		dev_info->pci_rev = adev->pdev->revision;
 		dev_info->family = adev->family;
 		dev_info->num_shader_engines = adev->gfx.config.max_shader_engines;
 		dev_info->num_shader_arrays_per_engine = adev->gfx.config.max_sh_per_se;
@@ -1675,7 +1677,8 @@ void amdgpu_driver_release_kms(struct drm_device *dev)
 
 	amdgpu_xcp_dev_fini(adev);
 	amdgpu_device_fini_sw(adev);
-	pci_set_drvdata(adev->pdev, NULL);
+	if (adev->pdev)
+		pci_set_drvdata(adev->pdev, NULL);
 }
 
 /*

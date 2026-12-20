@@ -1358,16 +1358,19 @@ void amdgpu_set_init_level(struct amdgpu_device *adev,
 
 static inline int amdgpu_device_bus_status_check(struct amdgpu_device *adev)
 {
-       u32 status;
-       int r;
+	u32 status;
+	int r;
 
-       r = pci_read_config_dword(adev->pdev, PCI_COMMAND, &status);
-       if (r || PCI_POSSIBLE_ERROR(status)) {
+	if (!adev->pdev)
+		return 0;
+
+	r = pci_read_config_dword(adev->pdev, PCI_COMMAND, &status);
+	if (r || PCI_POSSIBLE_ERROR(status)) {
 		dev_err(adev->dev, "device lost from bus!");
 		return -ENODEV;
-       }
+	}
 
-       return 0;
+	return 0;
 }
 
 void amdgpu_device_set_uid(struct amdgpu_uid *uid_info,
@@ -1375,4 +1378,12 @@ void amdgpu_device_set_uid(struct amdgpu_uid *uid_info,
 			   uint64_t uid);
 uint64_t amdgpu_device_get_uid(struct amdgpu_uid *uid_info,
 			       enum amdgpu_uid_type type, uint8_t inst);
+
+#ifdef CONFIG_DRM_AMDGPU_EXYNOS
+int amdgpu_exynos_register(void);
+void amdgpu_exynos_unregister(void);
+#else
+static inline int amdgpu_exynos_register(void) { return 0; }
+static inline void amdgpu_exynos_unregister(void) {}
+#endif
 #endif

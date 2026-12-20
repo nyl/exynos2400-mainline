@@ -152,6 +152,7 @@ const char *amdgpu_asic_name[] = {
 	"DIMGREY_CAVEFISH",
 	"BEIGE_GOBY",
 	"YELLOW_CARP",
+	"VANGOGH_LITE",
 	"IP DISCOVERY",
 	"LAST",
 };
@@ -2042,7 +2043,10 @@ static int amdgpu_device_ip_early_init(struct amdgpu_device *adev)
 			goto err_release_full_gpu;
 	}
 
-	switch (adev->asic_type) {
+	if (adev->num_ip_blocks) {
+		r = 0;
+	} else {
+		switch (adev->asic_type) {
 #ifdef CONFIG_DRM_AMDGPU_SI
 	case CHIP_VERDE:
 	case CHIP_TAHITI:
@@ -2096,6 +2100,7 @@ static int amdgpu_device_ip_early_init(struct amdgpu_device *adev)
 			goto err_release_full_gpu;
 		}
 		break;
+	}
 	}
 
 	if (amdgpu_is_spm_passthrough(adev)) {
@@ -2180,7 +2185,7 @@ static int amdgpu_device_ip_early_init(struct amdgpu_device *adev)
 				goto err_release_full_gpu;
 
 			bios_flags = amdgpu_device_get_vbios_flags(adev);
-			skip_bios = !!(bios_flags & AMDGPU_VBIOS_SKIP);
+			skip_bios = !adev->pdev || !!(bios_flags & AMDGPU_VBIOS_SKIP);
 			/* Read BIOS */
 			if (!skip_bios) {
 				bool optional =
@@ -3919,11 +3924,17 @@ int amdgpu_device_init(struct amdgpu_device *adev,
 
 	amdgpu_reg_access_init(adev);
 
-	dev_info(
-		adev->dev,
-		"initializing kernel modesetting (%s 0x%04X:0x%04X 0x%04X:0x%04X 0x%02X).\n",
-		amdgpu_asic_name[adev->asic_type], pdev->vendor, pdev->device,
-		pdev->subsystem_vendor, pdev->subsystem_device, pdev->revision);
+	if (pdev) {
+		dev_info(adev->dev,
+			 "initializing kernel modesetting (%s 0x%04X:0x%04X 0x%04X:0x%04X 0x%02X).\n",
+			 amdgpu_asic_name[adev->asic_type], pdev->vendor,
+			 pdev->device, pdev->subsystem_vendor,
+			 pdev->subsystem_device, pdev->revision);
+	} else {
+		dev_info(adev->dev, "initializing kernel modesetting (%s %s).\n",
+			 amdgpu_asic_name[adev->asic_type],
+			 dev_name(adev->dev));
+	}
 
 	/* mutex initialization are all done here so we
 	 * can recall function without having locking issues
@@ -4026,20 +4037,24 @@ int amdgpu_device_init(struct amdgpu_device *adev,
 
 	/* Registers mapping */
 	/* TODO: block userspace mapping of io register */
-	if (adev->asic_type >= CHIP_BONAIRE) {
-		adev->rmmio_base = pci_resource_start(adev->pdev, 5);
-		adev->rmmio_size = pci_resource_len(adev->pdev, 5);
-	} else {
-		adev->rmmio_base = pci_resource_start(adev->pdev, 2);
-		adev->rmmio_size = pci_resource_len(adev->pdev, 2);
+	if (adev->pdev) {
+		if (adev->asic_type >= CHIP_BONAIRE) {
+			adev->rmmio_base = pci_resource_start(adev->pdev, 5);
+			adev->rmmio_size = pci_resource_len(adev->pdev, 5);
+		} else {
+			adev->rmmio_base = pci_resource_start(adev->pdev, 2);
+			adev->rmmio_size = pci_resource_len(adev->pdev, 2);
+		}
 	}
 
 	for (i = 0; i < AMD_IP_BLOCK_TYPE_NUM; i++)
 		atomic_set(&adev->pm.pwr_state[i], POWER_STATE_UNKNOWN);
 
-	adev->rmmio = ioremap(adev->rmmio_base, adev->rmmio_size);
-	if (!adev->rmmio)
-		return -ENOMEM;
+	if (!adev->rmmio) {
+		adev->rmmio = ioremap(adev->rmmio_base, adev->rmmio_size);
+		if (!adev->rmmio)
+			return -ENOMEM;
+	}
 
 	dev_info(adev->dev, "register mmio base: 0x%08X\n",
 		 (uint32_t)adev->rmmio_base);
@@ -4058,7 +4073,8 @@ int amdgpu_device_init(struct amdgpu_device *adev,
 	/* detect hw virtualization here */
 	amdgpu_virt_init(adev);
 
-	amdgpu_device_get_pcie_info(adev);
+	if (adev->pdev)
+		amdgpu_device_get_pcie_info(adev);
 
 	r = amdgpu_device_get_job_timeout_settings(adev);
 	if (r) {
@@ -4086,8 +4102,9 @@ int amdgpu_device_init(struct amdgpu_device *adev,
 	 * No need to remove conflicting FBs for non-display class devices.
 	 * This prevents the sysfb from being freed accidently.
 	 */
-	if ((pdev->class >> 8) == PCI_CLASS_DISPLAY_VGA ||
-	    (pdev->class >> 8) == PCI_CLASS_DISPLAY_OTHER) {
+	if (adev->pdev &&
+	    ((adev->pdev->class >> 8) == PCI_CLASS_DISPLAY_VGA ||
+	     (adev->pdev->class >> 8) == PCI_CLASS_DISPLAY_OTHER)) {
 		/* Get rid of things like offb */
 		r = aperture_remove_conflicting_pci_devices(adev->pdev, amdgpu_kms_driver.name);
 		if (r)
@@ -4311,19 +4328,19 @@ fence_driver_init:
 		dev_err(adev->dev, "amdgpu_pmu_init failed\n");
 
 	/* Have stored pci confspace at hand for restore in sudden PCI error */
-	if (amdgpu_device_cache_pci_state(adev->pdev))
+	if (adev->pdev && amdgpu_device_cache_pci_state(adev->pdev))
 		pci_restore_state(pdev);
 
 	/* if we have > 1 VGA cards, then disable the amdgpu VGA resources */
 	/* this will fail for cards that aren't VGA class devices, just
 	 * ignore it
 	 */
-	if ((adev->pdev->class >> 8) == PCI_CLASS_DISPLAY_VGA)
+	if (adev->pdev && (adev->pdev->class >> 8) == PCI_CLASS_DISPLAY_VGA)
 		vga_client_register(adev->pdev, amdgpu_device_vga_set_decode, adev);
 
 	px = amdgpu_device_supports_px(adev);
 
-	if (amdgpu_device_should_register_switcheroo(adev, px))
+	if (adev->pdev && amdgpu_device_should_register_switcheroo(adev, px))
 		vga_switcheroo_register_client(adev->pdev,
 					       &amdgpu_switcheroo_ops, px);
 
@@ -4435,7 +4452,7 @@ void amdgpu_device_fini_hw(struct amdgpu_device *adev)
 	 * before ip_fini_early to prevent kfd locking refcount issues by calling
 	 * amdgpu_amdkfd_suspend()
 	 */
-	if (pci_dev_is_disconnected(adev->pdev)) {
+	if (adev->pdev && pci_dev_is_disconnected(adev->pdev)) {
 		/* Drain KFD processes while kfd.dev is still valid */
 		amdgpu_amdkfd_teardown_processes(adev);
 		amdgpu_amdkfd_device_fini_sw(adev);
@@ -4451,7 +4468,7 @@ void amdgpu_device_fini_hw(struct amdgpu_device *adev)
 
 	amdgpu_gart_dummy_page_fini(adev);
 
-	if (pci_dev_is_disconnected(adev->pdev))
+	if (adev->pdev && pci_dev_is_disconnected(adev->pdev))
 		amdgpu_device_unmap_mmio(adev);
 
 }
@@ -4491,13 +4508,13 @@ void amdgpu_device_fini_sw(struct amdgpu_device *adev)
 
 	px = amdgpu_device_supports_px(adev);
 
-	if (amdgpu_device_should_register_switcheroo(adev, px))
+	if (adev->pdev && amdgpu_device_should_register_switcheroo(adev, px))
 		vga_switcheroo_unregister_client(adev->pdev);
 
 	if (px)
 		vga_switcheroo_fini_domain_pm_ops(adev->dev);
 
-	if ((adev->pdev->class >> 8) == PCI_CLASS_DISPLAY_VGA)
+	if (adev->pdev && (adev->pdev->class >> 8) == PCI_CLASS_DISPLAY_VGA)
 		vga_client_unregister(adev->pdev);
 
 	if (adev->rmmio) {
@@ -5090,13 +5107,15 @@ int amdgpu_device_mode1_reset(struct amdgpu_device *adev)
 
 	dev_info(adev->dev, "GPU mode1 reset\n");
 
-	/* Cache the state before bus master disable. The saved config space
-	 * values are used in other cases like restore after mode-2 reset.
-	 */
-	amdgpu_device_cache_pci_state(adev->pdev);
+	if (adev->pdev) {
+		/* Cache the state before bus master disable. The saved config space
+		 * values are used in other cases like restore after mode-2 reset.
+		 */
+		amdgpu_device_cache_pci_state(adev->pdev);
 
-	/* disable BM */
-	pci_clear_master(adev->pdev);
+		/* disable BM */
+		pci_clear_master(adev->pdev);
+	}
 
 	if (amdgpu_dpm_is_mode1_reset_supported(adev)) {
 		dev_info(adev->dev, "GPU smu mode1 reset\n");
@@ -5115,7 +5134,8 @@ int amdgpu_device_mode1_reset(struct amdgpu_device *adev)
 	/* ensure no_hw_access is updated before we access hw */
 	smp_mb();
 
-	amdgpu_device_load_pci_state(adev->pdev);
+	if (adev->pdev)
+		amdgpu_device_load_pci_state(adev->pdev);
 	ret = amdgpu_psp_wait_for_bootloader(adev);
 	if (ret)
 		goto mode1_reset_failed;
