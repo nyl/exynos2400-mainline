@@ -318,6 +318,7 @@ static void amdgpu_irq_handle_ih_ualink(struct work_struct *work)
  * Returns:
  * *true* if MSIs are allowed to be enabled or *false* otherwise
  */
+#ifdef CONFIG_PCI
 static bool amdgpu_msi_ok(struct amdgpu_device *adev)
 {
 	if (amdgpu_msi == 1)
@@ -327,6 +328,7 @@ static bool amdgpu_msi_ok(struct amdgpu_device *adev)
 
 	return true;
 }
+#endif
 
 void amdgpu_restore_msix(struct amdgpu_device *adev)
 {
@@ -356,27 +358,33 @@ void amdgpu_restore_msix(struct amdgpu_device *adev)
  */
 int amdgpu_irq_init(struct amdgpu_device *adev)
 {
-	unsigned int irq, flags;
+	unsigned int irq;
 	int r;
 
 	/* Enable MSI if not disabled by module parameter */
 	adev->irq.msi_enabled = false;
 
-	if (!amdgpu_msi_ok(adev))
-		flags = PCI_IRQ_INTX;
-	else
-		flags = PCI_IRQ_ALL_TYPES;
+	if (adev->pdev) {
+#ifdef CONFIG_PCI
+		unsigned int flags;
 
-	/* we only need one vector */
-	r = pci_alloc_irq_vectors(adev->pdev, 1, 1, flags);
-	if (r < 0) {
-		dev_err(adev->dev, "Failed to alloc msi vectors\n");
-		return r;
-	}
+		if (!amdgpu_msi_ok(adev))
+			flags = PCI_IRQ_INTX;
+		else
+			flags = PCI_IRQ_ALL_TYPES;
 
-	if (amdgpu_msi_ok(adev)) {
-		adev->irq.msi_enabled = true;
-		dev_dbg(adev->dev, "using MSI/MSI-X.\n");
+		/* we only need one vector */
+		r = pci_alloc_irq_vectors(adev->pdev, 1, 1, flags);
+		if (r < 0) {
+			dev_err(adev->dev, "Failed to alloc msi vectors\n");
+			return r;
+		}
+
+		if (amdgpu_msi_ok(adev)) {
+			adev->irq.msi_enabled = true;
+			dev_dbg(adev->dev, "using MSI/MSI-X.\n");
+		}
+#endif
 	}
 
 	INIT_WORK(&adev->irq.ih1_work, amdgpu_irq_handle_ih1);
@@ -385,11 +393,17 @@ int amdgpu_irq_init(struct amdgpu_device *adev)
 	INIT_WORK(&adev->irq.ih_psp_work, amdgpu_irq_handle_ih_psp);
 	INIT_WORK(&adev->irq.ih_ualink_work, amdgpu_irq_handle_ih_ualink);
 
-	/* Use vector 0 for MSI-X. */
-	r = pci_irq_vector(adev->pdev, 0);
-	if (r < 0)
-		goto free_vectors;
-	irq = r;
+	if (adev->pdev) {
+		/* Use vector 0 for MSI-X. */
+		r = pci_irq_vector(adev->pdev, 0);
+		if (r < 0)
+			goto free_vectors;
+		irq = r;
+	} else {
+		if (!adev->irq.irq)
+			return -EINVAL;
+		irq = adev->irq.irq;
+	}
 
 	/* PCI devices require shared interrupts. */
 	r = request_irq(irq, amdgpu_irq_handler, IRQF_SHARED, adev_to_drm(adev)->driver->name,

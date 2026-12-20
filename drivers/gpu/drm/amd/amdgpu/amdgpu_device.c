@@ -1087,7 +1087,14 @@ void amdgpu_device_pci_config_reset(struct amdgpu_device *adev)
  */
 int amdgpu_device_pci_reset(struct amdgpu_device *adev)
 {
+#ifdef CONFIG_PCI
+	if (!adev->pdev)
+		return -ENOTSUPP;
+
 	return pci_reset_function(adev->pdev);
+#else
+	return -ENOTSUPP;
+#endif
 }
 
 /**
@@ -1101,12 +1108,16 @@ int amdgpu_device_pci_reset(struct amdgpu_device *adev)
  */
 int amdgpu_device_resize_fb_bar(struct amdgpu_device *adev)
 {
+#ifdef CONFIG_PCI
 	int rbar_size = pci_rebar_bytes_to_size(adev->gmc.real_vram_size);
 	struct pci_bus *root;
 	struct resource *res;
 	int max_size, r;
 	unsigned int i;
 	u16 cmd;
+
+	if (!adev->pdev)
+		return 0;
 
 	if (!IS_ENABLED(CONFIG_PHYS_ADDR_T_64BIT))
 		return 0;
@@ -1184,6 +1195,9 @@ int amdgpu_device_resize_fb_bar(struct amdgpu_device *adev)
 	pci_write_config_word(adev->pdev, PCI_COMMAND, cmd);
 
 	return 0;
+#else
+	return 0;
+#endif
 }
 
 /*
@@ -1381,9 +1395,6 @@ static bool amdgpu_device_aspm_support_quirk(struct amdgpu_device *adev)
  */
 bool amdgpu_device_should_use_aspm(struct amdgpu_device *adev)
 {
-	struct pci_dev *aspm_pdev, *parent;
-	bool enabled;
-
 	switch (amdgpu_aspm) {
 	case -1:
 		break;
@@ -1404,7 +1415,15 @@ bool amdgpu_device_should_use_aspm(struct amdgpu_device *adev)
 	 * the immediate upstream bridge. Use SWUS for dGPUs with an
 	 * internal switch so that this is the host-facing link.
 	 */
-	aspm_pdev = adev->link_dev;
+#ifdef CONFIG_PCI
+	{
+		struct pci_dev *aspm_pdev, *parent;
+		bool enabled;
+
+		if (!adev->link_dev)
+			return false;
+
+		aspm_pdev = adev->link_dev;
 	parent = pci_upstream_bridge(aspm_pdev);
 	if (!parent) {
 		dev_dbg(adev->dev, "ASPM: no upstream PCIe link for %s\n",
@@ -1418,7 +1437,11 @@ bool amdgpu_device_should_use_aspm(struct amdgpu_device *adev)
 		pci_name(parent), pci_name(aspm_pdev),
 		enabled ? "enabled" : "disabled");
 
-	return enabled;
+		return enabled;
+	}
+#else
+	return false;
+#endif
 }
 
 /* if we get transitioned to only one device, take VGA back */
@@ -4108,11 +4131,13 @@ int amdgpu_device_init(struct amdgpu_device *adev,
 		    (adev->gmc.xgmi.connected_to_cpu &&
 		     amdgpu_ip_version(adev, GC_HWIP, 0) >= IP_VERSION(12, 1, 0))) {
 			adev->have_atomics_support = true;
-		} else {
+		} else if (adev->pdev) {
+#ifdef CONFIG_PCI
 			adev->have_atomics_support =
 				!pci_enable_atomic_ops_to_root(adev->pdev,
 						  PCI_EXP_DEVCAP2_ATOMIC_COMP32 |
 						  PCI_EXP_DEVCAP2_ATOMIC_COMP64);
+#endif
 		}
 	}
 
@@ -5987,6 +6012,10 @@ static void amdgpu_device_partner_bandwidth(struct amdgpu_device *adev,
 	*speed = PCI_SPEED_UNKNOWN;
 	*width = PCIE_LNK_WIDTH_UNKNOWN;
 
+#ifdef CONFIG_PCI
+	if (!adev->pdev)
+		return;
+
 	if (amdgpu_device_pcie_dynamic_switching_supported(adev)) {
 		if (adev->link_partner) {
 			*speed = pcie_get_speed_cap(adev->link_partner);
@@ -5996,6 +6025,7 @@ static void amdgpu_device_partner_bandwidth(struct amdgpu_device *adev,
 		/* use the current speeds rather than max if switching is not supported */
 		pcie_bandwidth_available(adev->pdev, NULL, speed, width);
 	}
+#endif
 }
 
 /**
@@ -6015,8 +6045,12 @@ static void amdgpu_device_gpu_bandwidth(struct amdgpu_device *adev,
 	if (!speed || !width)
 		return;
 
-	*speed = pcie_get_speed_cap(adev->link_dev);
-	*width = pcie_get_width_cap(adev->link_dev);
+#ifdef CONFIG_PCI
+	if (adev->link_dev) {
+		*speed = pcie_get_speed_cap(adev->link_dev);
+		*width = pcie_get_width_cap(adev->link_dev);
+	}
+#endif
 }
 
 /**
@@ -6533,10 +6567,14 @@ void amdgpu_pci_resume(struct pci_dev *pdev)
 	}
 }
 
+#ifdef CONFIG_PCI
 static void amdgpu_device_cache_switch_state(struct amdgpu_device *adev)
 {
 	struct pci_dev *swus, *swds;
 	int r;
+
+	if (!adev->pdev)
+		return;
 
 	swus = adev->link_dev != adev->pdev ? adev->link_dev : NULL;
 	if (!swus)
@@ -6559,11 +6597,18 @@ static void amdgpu_device_cache_switch_state(struct amdgpu_device *adev)
 
 	adev->pcie_reset_ctx.swus = swus;
 }
+#else
+static inline void amdgpu_device_cache_switch_state(struct amdgpu_device *adev) {}
+#endif
 
 static void amdgpu_device_load_switch_state(struct amdgpu_device *adev)
 {
+#ifdef CONFIG_PCI
 	struct pci_dev *pdev;
 	int r;
+
+	if (!adev->pdev)
+		return;
 
 	if (!adev->pcie_reset_ctx.swds_pcistate ||
 	    !adev->pcie_reset_ctx.swus_pcistate)
@@ -6584,10 +6629,12 @@ static void amdgpu_device_load_switch_state(struct amdgpu_device *adev)
 		pci_restore_state(pdev);
 	else
 		dev_warn(adev->dev, "Failed to load SWDS state, err:%d\n", r);
+#endif
 }
 
 bool amdgpu_device_cache_pci_state(struct pci_dev *pdev)
 {
+#ifdef CONFIG_PCI
 	struct drm_device *dev = pci_get_drvdata(pdev);
 	struct amdgpu_device *adev = drm_to_adev(dev);
 	int r;
@@ -6613,10 +6660,14 @@ bool amdgpu_device_cache_pci_state(struct pci_dev *pdev)
 	amdgpu_device_cache_switch_state(adev);
 
 	return true;
+#else
+	return false;
+#endif
 }
 
 bool amdgpu_device_load_pci_state(struct pci_dev *pdev)
 {
+#ifdef CONFIG_PCI
 	struct drm_device *dev = pci_get_drvdata(pdev);
 	struct amdgpu_device *adev = drm_to_adev(dev);
 	int r;
@@ -6634,6 +6685,9 @@ bool amdgpu_device_load_pci_state(struct pci_dev *pdev)
 	}
 
 	return true;
+#else
+	return false;
+#endif
 }
 
 void amdgpu_device_flush_hdp(struct amdgpu_device *adev,
@@ -6717,7 +6771,9 @@ void amdgpu_device_halt(struct amdgpu_device *adev)
 	amdgpu_device_unmap_mmio(adev);
 
 	pci_disable_device(pdev);
+#ifdef CONFIG_PCI
 	pci_wait_for_pending_transaction(pdev);
+#endif
 }
 
 /**

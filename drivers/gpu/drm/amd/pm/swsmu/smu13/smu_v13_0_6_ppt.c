@@ -2945,13 +2945,18 @@ fill:
 
 static void smu_v13_0_6_restore_pci_config(struct smu_context *smu)
 {
+#ifdef CONFIG_PCI
 	struct amdgpu_device *adev = smu->adev;
 	int i;
+
+	if (!adev->pdev)
+		return;
 
 	for (i = 0; i < 16; i++)
 		pci_write_config_dword(adev->pdev, i * 4,
 				       adev->pdev->saved_config_space[i]);
 	pci_restore_msi_state(adev->pdev);
+#endif
 }
 
 static int smu_v13_0_6_mode2_reset(struct smu_context *smu)

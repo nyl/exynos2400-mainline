@@ -615,6 +615,7 @@ static struct aqua_reg_list pcie_reg_addrs[] = {
  * Return the GPU's internal US switch port, or NULL if it is not visible
  * (e.g. passthrough) or the EP is parented under an unrelated bridge.
  */
+#ifdef CONFIG_PCI
 static struct pci_dev *aqua_vanjaram_get_us_pdev(struct amdgpu_device *adev)
 {
 	struct pci_dev *ds_pdev, *us_pdev;
@@ -633,6 +634,7 @@ static struct pci_dev *aqua_vanjaram_get_us_pdev(struct amdgpu_device *adev)
 
 	return us_pdev;
 }
+#endif
 
 static ssize_t aqua_vanjaram_read_pcie_state(struct amdgpu_device *adev,
 					     void *buf, size_t max_size)
@@ -641,8 +643,7 @@ static ssize_t aqua_vanjaram_read_pcie_state(struct amdgpu_device *adev,
 	uint32_t start_addr, incrx, num_regs, szbuf;
 	struct amdgpu_regs_pcie_v1_0 *pcie_regs;
 	struct amdgpu_smn_reg_data *reg_data;
-	struct pci_dev *us_pdev;
-	int aer_cap, r, n;
+	int r, n;
 
 	if (!buf || !max_size)
 		return -EINVAL;
@@ -673,8 +674,12 @@ static ssize_t aqua_vanjaram_read_pcie_state(struct amdgpu_device *adev,
 		}
 	}
 
-	us_pdev = aqua_vanjaram_get_us_pdev(adev);
-	if (us_pdev) {
+#ifdef CONFIG_PCI
+	{
+		struct pci_dev *us_pdev = aqua_vanjaram_get_us_pdev(adev);
+		int aer_cap;
+
+		if (us_pdev) {
 		pcie_capability_read_word(us_pdev, PCI_EXP_DEVSTA,
 					  &pcie_regs->device_status);
 		pcie_capability_read_word(us_pdev, PCI_EXP_LNKSTA,
@@ -692,7 +697,9 @@ static ssize_t aqua_vanjaram_read_pcie_state(struct amdgpu_device *adev,
 
 		pci_read_config_dword(us_pdev, PCI_PRIMARY_BUS,
 				      &pcie_regs->sub_bus_number_latency);
+		}
 	}
+#endif
 
 	pcie_reg_state->common_header.structure_size = szbuf;
 	pcie_reg_state->common_header.format_revision = 1;

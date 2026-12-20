@@ -1562,6 +1562,9 @@ static ssize_t amdgpu_get_pcie_bw(struct device *dev,
 	if (!adev->asic_funcs->get_pcie_usage)
 		return -ENODATA;
 
+	if (!adev->pdev)
+		return -ENODEV;
+
 	ret = amdgpu_pm_get_access_if_active(adev);
 	if (ret)
 		return ret;
@@ -1570,8 +1573,12 @@ static ssize_t amdgpu_get_pcie_bw(struct device *dev,
 
 	amdgpu_pm_put_access(adev);
 
+#ifdef CONFIG_PCI
 	return sysfs_emit(buf, "%llu %llu %i\n",
 			  count0, count1, pcie_get_mps(adev->pdev));
+#else
+	return sysfs_emit(buf, "%llu %llu 0\n", count0, count1);
+#endif
 }
 
 /**

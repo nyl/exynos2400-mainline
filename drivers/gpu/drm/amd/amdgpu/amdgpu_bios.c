@@ -204,8 +204,12 @@ static bool amdgpu_read_bios_from_spm(struct amdgpu_device *adev)
 
 bool amdgpu_read_bios(struct amdgpu_device *adev)
 {
+#ifdef CONFIG_PCI
 	uint8_t __iomem *bios;
 	size_t size;
+
+	if (!adev->pdev)
+		return false;
 
 	adev->bios = NULL;
 	/* XXX: some cards may return 0 for rom size? ddx has a workaround */
@@ -228,6 +232,9 @@ bool amdgpu_read_bios(struct amdgpu_device *adev)
 	}
 
 	return true;
+#else
+	return false;
+#endif
 }
 
 static bool amdgpu_read_bios_from_rom(struct amdgpu_device *adev)

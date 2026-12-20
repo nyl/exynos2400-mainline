@@ -2592,7 +2592,9 @@ amdgpu_pci_remove(struct pci_dev *pdev)
 	 * StatusTransactions Pending bit.
 	 */
 	pci_disable_device(pdev);
+#ifdef CONFIG_PCI
 	pci_wait_for_pending_transaction(pdev);
+#endif
 }
 
 static void
@@ -2718,8 +2720,10 @@ static int amdgpu_pmops_resume(struct device *dev)
 		return 0;
 
 	/* Avoids registers access if device is physically gone */
-	if (!pci_device_is_present(adev->pdev))
+#ifdef CONFIG_PCI
+	if (adev->pdev && !pci_device_is_present(adev->pdev))
 		adev->no_hw_access = true;
+#endif
 
 	r = amdgpu_device_resume(drm_dev, true);
 	if (amdgpu_acpi_is_s0ix_active(adev))
@@ -2935,6 +2939,7 @@ static int amdgpu_pmops_runtime_suspend(struct device *dev)
 		adev->mp1_state = PP_MP1_STATE_NONE;
 
 	if (adev->pm.rpm_mode == AMDGPU_RUNPM_PX) {
+#ifdef CONFIG_PCI
 		/* Only need to handle PCI state in the driver for ATPX
 		 * PCI core handles it for _PR3.
 		 */
@@ -2942,6 +2947,7 @@ static int amdgpu_pmops_runtime_suspend(struct device *dev)
 		pci_disable_device(pdev);
 		pci_ignore_hotplug(pdev);
 		pci_set_power_state(pdev, PCI_D3cold);
+#endif
 		drm_dev->switch_power_state = DRM_SWITCH_POWER_DYNAMIC_OFF;
 	} else if (adev->pm.rpm_mode == AMDGPU_RUNPM_BOCO) {
 		/* nothing to do */
@@ -2966,8 +2972,10 @@ static int amdgpu_pmops_runtime_resume(struct device *dev)
 		return -EINVAL;
 
 	/* Avoids registers access if device is physically gone */
-	if (!pci_device_is_present(adev->pdev))
+#ifdef CONFIG_PCI
+	if (adev->pdev && !pci_device_is_present(adev->pdev))
 		adev->no_hw_access = true;
+#endif
 
 	if (adev->pm.rpm_mode == AMDGPU_RUNPM_PX) {
 		drm_dev->switch_power_state = DRM_SWITCH_POWER_CHANGING;

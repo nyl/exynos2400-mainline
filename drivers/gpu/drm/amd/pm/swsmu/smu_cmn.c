@@ -1290,8 +1290,12 @@ int smu_cmn_set_mp1_state(struct smu_context *smu,
 
 bool smu_cmn_is_audio_func_enabled(struct amdgpu_device *adev)
 {
+#ifdef CONFIG_PCI
 	struct pci_dev *p = NULL;
 	bool snd_driver_loaded;
+
+	if (!adev->pdev)
+		return true;
 
 	/*
 	 * If the ASIC comes with no audio function, we always assume
@@ -1307,6 +1311,9 @@ bool smu_cmn_is_audio_func_enabled(struct amdgpu_device *adev)
 	pci_dev_put(p);
 
 	return snd_driver_loaded;
+#else
+	return true;
+#endif
 }
 
 static char *smu_soc_policy_get_desc(struct smu_dpm_policy *policy, int level)
