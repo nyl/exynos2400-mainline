@@ -6008,6 +6008,9 @@ static u32 gfx_v10_0_get_csb_size(struct amdgpu_device *adev)
 	const struct cs_section_def *sect = NULL;
 	const struct cs_extent_def *ext = NULL;
 
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		return 0;
+
 	/* begin clear state */
 	count += 2;
 	/* context control state */
@@ -6097,6 +6100,9 @@ static int gfx_v10_0_rlc_init(struct amdgpu_device *adev)
 {
 	const struct cs_section_def *cs_data;
 	int r;
+
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		return 0;
 
 	adev->gfx.rlc.cs_data = gfx10_cs_data;
 
@@ -7157,7 +7163,7 @@ static void gfx_v10_0_constants_init(struct amdgpu_device *adev)
 		/* CP and shaders */
 		WREG32_SOC15(GC, 0, mmSH_MEM_CONFIG,
 			     adev->asic_type == CHIP_VANGOGH_LITE ?
-				     0 :
+				     0x0000c000 :
 				     DEFAULT_SH_MEM_CONFIG);
 		if (i != 0) {
 			tmp = REG_SET_FIELD(0, SH_MEM_BASES, PRIVATE_BASE,
@@ -7256,6 +7262,9 @@ static void gfx_v10_0_enable_gui_idle_interrupt(struct amdgpu_device *adev,
 
 static int gfx_v10_0_init_csb(struct amdgpu_device *adev)
 {
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		return 0;
+
 	adev->gfx.rlc.funcs->get_csb_buffer(adev, adev->gfx.rlc.cs_ptr);
 
 	/* csib */
@@ -7388,6 +7397,14 @@ static int gfx_v10_0_rlc_resume(struct amdgpu_device *adev)
 		if (!amdgpu_sriov_vf(adev)) /* enable RLC SRM */
 			gfx_v10_0_rlc_enable_srm(adev);
 	} else if (adev->asic_type == CHIP_VANGOGH_LITE) {
+		u32 val;
+
+		WREG32_SOC15(GC, 0, mmRLC_CGCG_CGLS_CTRL, 0);
+		WREG32_SOC15(GC, 0, mmRLC_PG_CNTL, 0);
+		val = RREG32_SOC15(GC, 0, mmRLC_PG_DELAY);
+		val |= 0x80 << RLC_PG_DELAY__MEM_SLEEP_DELAY__SHIFT;
+		WREG32_SOC15(GC, 0, mmRLC_PG_DELAY, val);
+
 		r = gfx_v10_0_wait_for_rlc_autoload_complete(adev);
 		if (r)
 			return r;
@@ -8283,13 +8300,14 @@ static int gfx_v10_0_cp_gfx_start(struct amdgpu_device *adev)
 	gfx_v10_0_cp_gfx_enable(adev, true);
 
 	ring = &adev->gfx.gfx_ring[0];
-	if (adev->asic_type == CHIP_VANGOGH_LITE)
-		return 0;
 	r = amdgpu_ring_alloc(ring, gfx_v10_0_get_csb_size(adev) + 4);
 	if (r) {
 		drm_err(adev_to_drm(adev), "cp failed to lock ring (%d).\n", r);
 		return r;
 	}
+
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		goto skip_clear_state;
 
 	amdgpu_ring_write(ring, PACKET3(PACKET3_PREAMBLE_CNTL, 0));
 	amdgpu_ring_write(ring, PACKET3_PREAMBLE_BEGIN_CLEAR_STATE);
@@ -8327,6 +8345,7 @@ static int gfx_v10_0_cp_gfx_start(struct amdgpu_device *adev)
 	amdgpu_ring_write(ring, PACKET3(PACKET3_CLEAR_STATE, 0));
 	amdgpu_ring_write(ring, 0);
 
+skip_clear_state:
 	amdgpu_ring_write(ring, PACKET3(PACKET3_SET_BASE, 2));
 	amdgpu_ring_write(ring, PACKET3_BASE_INDEX(CE_PARTITION_BASE));
 	amdgpu_ring_write(ring, 0x8000);
@@ -9333,6 +9352,12 @@ static int gfx_v10_0_hw_init(struct amdgpu_ip_block *ip_block)
 	int r;
 	struct amdgpu_device *adev = ip_block->adev;
 
+	if (adev->asic_type == CHIP_VANGOGH_LITE) {
+		r = gfx_v10_0_rlc_resume(adev);
+		if (r)
+			return r;
+	}
+
 	if (!amdgpu_emu_mode)
 		gfx_v10_0_init_golden_registers(adev);
 
@@ -9358,9 +9383,11 @@ static int gfx_v10_0_hw_init(struct amdgpu_ip_block *ip_block)
 
 	gfx_v10_0_constants_init(adev);
 
-	r = gfx_v10_0_rlc_resume(adev);
-	if (r)
-		return r;
+	if (adev->asic_type != CHIP_VANGOGH_LITE) {
+		r = gfx_v10_0_rlc_resume(adev);
+		if (r)
+			return r;
+	}
 
 	/*
 	 * init golden registers and rlc resume may override some registers,
@@ -9379,7 +9406,7 @@ static int gfx_v10_0_hw_init(struct amdgpu_ip_block *ip_block)
 		gfx_v10_3_program_pbb_mode(adev);
 
 	if (amdgpu_ip_version(adev, GC_HWIP, 0) >= IP_VERSION(10, 3, 0) &&
-	    !amdgpu_sriov_vf(adev))
+	    adev->asic_type != CHIP_VANGOGH_LITE && !amdgpu_sriov_vf(adev))
 		gfx_v10_3_set_power_brake_sequence(adev);
 
 	r = amdgpu_irq_get(adev, &adev->gfx.priv_reg_irq, 0);
@@ -9609,6 +9636,14 @@ static uint64_t gfx_v10_0_get_gpu_clock_counter(struct amdgpu_device *adev)
 				SMUIO, 0, mmGOLDEN_TSC_COUNT_LOWER_GC_10_3_6);
 			clock_hi = hi_check;
 		}
+		preempt_enable();
+		clock = clock_lo | (clock_hi << 32ULL);
+		break;
+	case IP_VERSION(10, 4, 0):
+		preempt_disable();
+		WREG32_SOC15_NO_KIQ(GC, 0, mmRLC_CAPTURE_GPU_CLOCK_COUNT, 1);
+		clock_lo = RREG32_SOC15_NO_KIQ(GC, 0, mmRLC_GPU_CLOCK_COUNT_LSB);
+		clock_hi = RREG32_SOC15_NO_KIQ(GC, 0, mmRLC_GPU_CLOCK_COUNT_MSB);
 		preempt_enable();
 		clock = clock_lo | (clock_hi << 32ULL);
 		break;
@@ -10344,8 +10379,6 @@ static int gfx_v10_0_set_powergating_state(struct amdgpu_ip_block *ip_block,
 {
 	struct amdgpu_device *adev = ip_block->adev;
 	bool enable = (state == AMD_PG_STATE_GATE);
-
-	if (amdgpu_sriov_vf(adev))
 		return 0;
 
 	switch (amdgpu_ip_version(adev, GC_HWIP, 0)) {
@@ -10411,8 +10444,6 @@ static void gfx_v10_0_get_clockgating_state(struct amdgpu_ip_block *ip_block,
 {
 	struct amdgpu_device *adev = ip_block->adev;
 	int data;
-
-	/* AMD_CG_SUPPORT_GFX_FGCG */
 	data = RREG32_KIQ(SOC15_REG_OFFSET(GC, 0, mmRLC_CGTT_MGCG_OVERRIDE));
 	if (!(data & RLC_CGTT_MGCG_OVERRIDE__GFXIP_FGCG_OVERRIDE_MASK))
 		*flags |= AMD_CG_SUPPORT_GFX_FGCG;
@@ -10525,6 +10556,9 @@ static void gfx_v10_0_ring_emit_hdp_flush(struct amdgpu_ring *ring)
 {
 	struct amdgpu_device *adev = ring->adev;
 	u32 ref_and_mask, reg_mem_engine;
+
+	if (!adev->nbio.funcs)
+		return;
 
 	if (!adev->gfx.funcs->get_hdp_flush_mask) {
 		dev_err(adev->dev, "%s: gfx hdp flush is not supported.\n",
@@ -10778,8 +10812,15 @@ static int gfx_v10_0_ring_preempt_ib(struct amdgpu_ring *ring)
 	struct amdgpu_ring *kiq_ring = &kiq->ring;
 	unsigned long flags;
 
-	if (!kiq->pmf || !kiq->pmf->kiq_unmap_queues)
+	if (!kiq->pmf || !kiq->pmf->kiq_unmap_queues || !kiq_ring->ring_obj) {
+		dev_err(adev->dev,
+			"kgq hang: GRBM_STATUS=0x%08x CP_STAT=0x%08x GB_ADDR_CONFIG=0x%08x FAULT=0x%08x\n",
+			RREG32_SOC15(GC, 0, mmGRBM_STATUS),
+			RREG32_SOC15(GC, 0, mmCP_STAT),
+			RREG32_SOC15(GC, 0, mmGB_ADDR_CONFIG),
+			RREG32_SOC15(GC, 0, mmGCVM_L2_PROTECTION_FAULT_STATUS));
 		return -EINVAL;
+	}
 
 	spin_lock_irqsave(&kiq->ring_lock, flags);
 
@@ -11464,8 +11505,15 @@ static int gfx_v10_0_reset_kgq(struct amdgpu_ring *ring, unsigned int vmid,
 	u64 addr;
 	int r;
 
-	if (!kiq->pmf || !kiq->pmf->kiq_unmap_queues)
+	if (!kiq->pmf || !kiq->pmf->kiq_unmap_queues || !kiq_ring->ring_obj) {
+		dev_err(adev->dev,
+			"kgq hang: GRBM_STATUS=0x%08x CP_STAT=0x%08x GB_ADDR_CONFIG=0x%08x FAULT=0x%08x\n",
+			RREG32_SOC15(GC, 0, mmGRBM_STATUS),
+			RREG32_SOC15(GC, 0, mmCP_STAT),
+			RREG32_SOC15(GC, 0, mmGB_ADDR_CONFIG),
+			RREG32_SOC15(GC, 0, mmGCVM_L2_PROTECTION_FAULT_STATUS));
 		return -EINVAL;
+	}
 
 	amdgpu_ring_reset_helper_begin(ring, timedout_fence);
 
@@ -11530,8 +11578,15 @@ static int gfx_v10_0_reset_kcq(struct amdgpu_ring *ring, unsigned int vmid,
 	unsigned long flags;
 	int i, r;
 
-	if (!kiq->pmf || !kiq->pmf->kiq_unmap_queues)
+	if (!kiq->pmf || !kiq->pmf->kiq_unmap_queues || !kiq_ring->ring_obj) {
+		dev_err(adev->dev,
+			"kgq hang: GRBM_STATUS=0x%08x CP_STAT=0x%08x GB_ADDR_CONFIG=0x%08x FAULT=0x%08x\n",
+			RREG32_SOC15(GC, 0, mmGRBM_STATUS),
+			RREG32_SOC15(GC, 0, mmCP_STAT),
+			RREG32_SOC15(GC, 0, mmGB_ADDR_CONFIG),
+			RREG32_SOC15(GC, 0, mmGCVM_L2_PROTECTION_FAULT_STATUS));
 		return -EINVAL;
+	}
 
 	amdgpu_ring_reset_helper_begin(ring, timedout_fence);
 
@@ -11593,7 +11648,7 @@ static void gfx_v10_ip_print(struct amdgpu_ip_block *ip_block,
 			     struct drm_printer *p)
 {
 	struct amdgpu_device *adev = ip_block->adev;
-	uint32_t i, j, k, reg, index = 0;
+	uint32_t i, j, k, reg, index;
 	uint32_t reg_count = ARRAY_SIZE(gc_reg_list_10_1);
 
 	if (!adev->gfx.ip_dump_core)
@@ -11670,13 +11725,11 @@ static void gfx_v10_ip_print(struct amdgpu_ip_block *ip_block,
 static void gfx_v10_ip_dump(struct amdgpu_ip_block *ip_block)
 {
 	struct amdgpu_device *adev = ip_block->adev;
-	uint32_t i, j, k, reg, index = 0;
+	uint32_t i, j, k, reg, index;
 	uint32_t reg_count = ARRAY_SIZE(gc_reg_list_10_1);
 
 	if (!adev->gfx.ip_dump_core)
 		return;
-
-	amdgpu_gfx_off_ctrl(adev, false);
 	for (i = 0; i < reg_count; i++)
 		adev->gfx.ip_dump_core[i] =
 			RREG32(SOC15_REG_ENTRY_OFFSET(gc_reg_list_10_1[i]));
@@ -12004,6 +12057,9 @@ static void gfx_v10_0_set_gds_init(struct amdgpu_device *adev)
 	unsigned int total_cu = adev->gfx.config.max_cu_per_sh *
 				adev->gfx.config.max_sh_per_se *
 				adev->gfx.config.max_shader_engines;
+
+	if (adev->asic_type == CHIP_VANGOGH_LITE)
+		return;
 
 	adev->gds.gds_size = 0x10000;
 	adev->gds.gds_compute_max_wave_id = total_cu * 32 - 1;

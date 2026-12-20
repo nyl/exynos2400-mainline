@@ -271,5 +271,6 @@ int amdgpu_ttm_mmio_remap_alloc_sgt(struct amdgpu_device *adev,
 void amdgpu_ttm_mmio_remap_free_sgt(struct device *dev,
 				    enum dma_data_direction dir,
 				    struct sg_table *sgt);
+int amdgpu_ttm_tt_ensure_contiguous(struct amdgpu_bo *bo);
 
 #endif

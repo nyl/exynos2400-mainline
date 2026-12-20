@@ -40,6 +40,7 @@
 #include <linux/dma-buf.h>
 #include <linux/sizes.h>
 #include <linux/module.h>
+#include <linux/vmalloc.h>
 
 #include <drm/drm_drv.h>
 #include <drm/ttm/ttm_bo.h>
@@ -53,6 +54,7 @@
 #include "amdgpu_object.h"
 #include "amdgpu_trace.h"
 #include "amdgpu_amdkfd.h"
+#include "amdgpu_vm.h"
 #include "amdgpu_sdma.h"
 #include "amdgpu_ras.h"
 #include "amdgpu_ras_mgr.h"
@@ -64,23 +66,20 @@
 
 MODULE_IMPORT_NS("DMA_BUF");
 
-#define AMDGPU_TTM_VRAM_MAX_DW_READ	((size_t)128)
+#define AMDGPU_TTM_VRAM_MAX_DW_READ ((size_t)128)
 
-static int amdgpu_ttm_backend_bind(struct ttm_device *bdev,
-				   struct ttm_tt *ttm,
+static int amdgpu_ttm_backend_bind(struct ttm_device *bdev, struct ttm_tt *ttm,
 				   struct ttm_resource *bo_mem);
 static void amdgpu_ttm_backend_unbind(struct ttm_device *bdev,
 				      struct ttm_tt *ttm);
 
 static int amdgpu_ttm_init_on_chip(struct amdgpu_device *adev,
-				    unsigned int type,
-				    uint64_t size_in_page)
+				   unsigned int type, uint64_t size_in_page)
 {
 	if (!size_in_page)
 		return 0;
 
-	return ttm_range_man_init(&adev->mman.bdev, type,
-				  false, size_in_page);
+	return ttm_range_man_init(&adev->mman.bdev, type, false, size_in_page);
 }
 
 /**
@@ -92,15 +91,12 @@ static int amdgpu_ttm_init_on_chip(struct amdgpu_device *adev,
  * Fill in placement data when ttm_bo_evict() is called
  */
 static void amdgpu_evict_flags(struct ttm_buffer_object *bo,
-				struct ttm_placement *placement)
+			       struct ttm_placement *placement)
 {
 	struct amdgpu_device *adev = amdgpu_ttm_adev(bo->bdev);
 	struct amdgpu_bo *abo;
 	static const struct ttm_place placements = {
-		.fpfn = 0,
-		.lpfn = 0,
-		.mem_type = TTM_PL_SYSTEM,
-		.flags = 0
+		.fpfn = 0, .lpfn = 0, .mem_type = TTM_PL_SYSTEM, .flags = 0
 	};
 
 	/* Don't handle scatter gather BOs */
@@ -135,27 +131,31 @@ static void amdgpu_evict_flags(struct ttm_buffer_object *bo,
 	case TTM_PL_VRAM:
 		if (!adev->mman.buffer_funcs_enabled) {
 			/* Move to system memory */
-			amdgpu_bo_placement_from_domain(abo, AMDGPU_GEM_DOMAIN_CPU);
+			amdgpu_bo_placement_from_domain(abo,
+							AMDGPU_GEM_DOMAIN_CPU);
 
 		} else if (!amdgpu_gmc_vram_full_visible(&adev->gmc) &&
-			   !(abo->flags & AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED) &&
+			   !(abo->flags &
+			     AMDGPU_GEM_CREATE_CPU_ACCESS_REQUIRED) &&
 			   amdgpu_res_cpu_visible(adev, bo->resource)) {
-
 			/* Try evicting to the CPU inaccessible part of VRAM
 			 * first, but only set GTT as busy placement, so this
 			 * BO will be evicted to GTT rather than causing other
 			 * BOs to be evicted from VRAM
 			 */
-			amdgpu_bo_placement_from_domain(abo, AMDGPU_GEM_DOMAIN_VRAM |
-							AMDGPU_GEM_DOMAIN_GTT |
-							AMDGPU_GEM_DOMAIN_CPU);
-			abo->placements[0].fpfn = adev->gmc.visible_vram_size >> PAGE_SHIFT;
+			amdgpu_bo_placement_from_domain(
+				abo, AMDGPU_GEM_DOMAIN_VRAM |
+					     AMDGPU_GEM_DOMAIN_GTT |
+					     AMDGPU_GEM_DOMAIN_CPU);
+			abo->placements[0].fpfn = adev->gmc.visible_vram_size >>
+						  PAGE_SHIFT;
 			abo->placements[0].lpfn = 0;
 			abo->placements[0].flags |= TTM_PL_FLAG_DESIRED;
 		} else {
 			/* Move to GTT memory */
-			amdgpu_bo_placement_from_domain(abo, AMDGPU_GEM_DOMAIN_GTT |
-							AMDGPU_GEM_DOMAIN_CPU);
+			amdgpu_bo_placement_from_domain(
+				abo,
+				AMDGPU_GEM_DOMAIN_GTT | AMDGPU_GEM_DOMAIN_CPU);
 		}
 		break;
 	case TTM_PL_TT:
@@ -168,7 +168,8 @@ static void amdgpu_evict_flags(struct ttm_buffer_object *bo,
 }
 
 static struct dma_fence *
-amdgpu_ttm_job_submit(struct amdgpu_device *adev, struct amdgpu_ttm_buffer_entity *entity,
+amdgpu_ttm_job_submit(struct amdgpu_device *adev,
+		      struct amdgpu_ttm_buffer_entity *entity,
 		      struct amdgpu_job *job, u32 num_dw)
 {
 	struct amdgpu_ring *ring;
@@ -203,9 +204,8 @@ static int amdgpu_ttm_map_buffer(struct amdgpu_ttm_buffer_entity *entity,
 				 struct ttm_buffer_object *bo,
 				 struct ttm_resource *mem,
 				 struct amdgpu_res_cursor *mm_cur,
-				 unsigned int window,
-				 bool tmz, uint64_t *size, uint64_t *addr,
-				 bool *vm_needs_flush,
+				 unsigned int window, bool tmz, uint64_t *size,
+				 uint64_t *addr, bool *vm_needs_flush,
 				 bool readonly)
 {
 	struct amdgpu_device *adev = amdgpu_ttm_adev(bo->bdev);
@@ -255,8 +255,7 @@ static int amdgpu_ttm_map_buffer(struct amdgpu_ttm_buffer_entity *entity,
 				     AMDGPU_FENCE_OWNER_UNDEFINED,
 				     num_dw * 4 + num_bytes,
 				     AMDGPU_IB_POOL_DELAYED,
-				     AMDGPU_KERNEL_JOB_ID_TTM_MAP_BUFFER,
-				     &job);
+				     AMDGPU_KERNEL_JOB_ID_TTM_MAP_BUFFER, &job);
 	if (r)
 		return r;
 
@@ -264,9 +263,10 @@ static int amdgpu_ttm_map_buffer(struct amdgpu_ttm_buffer_entity *entity,
 	src_addr += job->ibs[0].gpu_addr;
 
 	dst_addr = amdgpu_bo_gpu_offset(adev->gart.bo);
-	dst_addr += (entity->gart_window_offs[window] >> AMDGPU_GPU_PAGE_SHIFT) * 8;
-	amdgpu_emit_copy_buffer(adev, &job->ibs[0], src_addr,
-				dst_addr, num_bytes, 0);
+	dst_addr +=
+		(entity->gart_window_offs[window] >> AMDGPU_GPU_PAGE_SHIFT) * 8;
+	amdgpu_emit_copy_buffer(adev, &job->ibs[0], src_addr, dst_addr,
+				num_bytes, 0);
 
 	flags = amdgpu_ttm_tt_pte_flags(adev, bo->ttm, mem);
 	if (tmz)
@@ -284,7 +284,8 @@ static int amdgpu_ttm_map_buffer(struct amdgpu_ttm_buffer_entity *entity,
 	} else {
 		u64 pa = mm_cur->start + adev->vm_manager.vram_base_offset;
 
-		amdgpu_gart_map_vram_range(adev, pa, 0, num_pages, flags, cpu_addr);
+		amdgpu_gart_map_vram_range(adev, pa, 0, num_pages, flags,
+					   cpu_addr);
 	}
 
 	dma_fence_put(amdgpu_ttm_job_submit(adev, entity, job, num_dw));
@@ -307,14 +308,10 @@ static int amdgpu_ttm_map_buffer(struct amdgpu_ttm_buffer_entity *entity,
  * move and different for a BO to BO copy.
  *
  */
-__nonnull_args()
-static int amdgpu_ttm_copy_mem_to_mem(struct amdgpu_device *adev,
-				      struct amdgpu_ttm_buffer_entity *entity,
-				      const struct amdgpu_copy_mem *src,
-				      const struct amdgpu_copy_mem *dst,
-				      uint64_t size, bool tmz,
-				      struct dma_resv *resv,
-				      struct dma_fence **f)
+__nonnull_args() static int amdgpu_ttm_copy_mem_to_mem(
+	struct amdgpu_device *adev, struct amdgpu_ttm_buffer_entity *entity,
+	const struct amdgpu_copy_mem *src, const struct amdgpu_copy_mem *dst,
+	uint64_t size, bool tmz, struct dma_resv *resv, struct dma_fence **f)
 {
 	struct amdgpu_res_cursor src_mm, dst_mm;
 	struct dma_fence *fence = NULL;
@@ -342,13 +339,15 @@ static int amdgpu_ttm_copy_mem_to_mem(struct amdgpu_device *adev,
 		cur_size = min3(src_mm.size, dst_mm.size, 256ULL << 20);
 
 		/* Map src to window 0 and dst to window 1. */
-		r = amdgpu_ttm_map_buffer(entity, src->bo, src->mem, &src_mm,
-					  0, tmz, &cur_size, &from, &src_vm_flush, true);
+		r = amdgpu_ttm_map_buffer(entity, src->bo, src->mem, &src_mm, 0,
+					  tmz, &cur_size, &from, &src_vm_flush,
+					  true);
 		if (r)
 			goto error;
 
-		r = amdgpu_ttm_map_buffer(entity, dst->bo, dst->mem, &dst_mm,
-					  1, tmz, &cur_size, &to, &dst_vm_flush, false);
+		r = amdgpu_ttm_map_buffer(entity, dst->bo, dst->mem, &dst_mm, 1,
+					  tmz, &cur_size, &to, &dst_vm_flush,
+					  false);
 		if (r)
 			goto error;
 
@@ -363,20 +362,27 @@ static int amdgpu_ttm_copy_mem_to_mem(struct amdgpu_device *adev,
 		    (dst->mem->mem_type == TTM_PL_VRAM)) {
 			copy_flags |= AMDGPU_COPY_FLAGS_WRITE_COMPRESSED;
 			amdgpu_bo_get_tiling_flags(abo_dst, &tiling_flags);
-			max_com = AMDGPU_TILING_GET(tiling_flags, GFX12_DCC_MAX_COMPRESSED_BLOCK);
-			num_type = AMDGPU_TILING_GET(tiling_flags, GFX12_DCC_NUMBER_TYPE);
-			data_format = AMDGPU_TILING_GET(tiling_flags, GFX12_DCC_DATA_FORMAT);
-			write_compress_disable =
-				AMDGPU_TILING_GET(tiling_flags, GFX12_DCC_WRITE_COMPRESS_DISABLE);
-			copy_flags |= (AMDGPU_COPY_FLAGS_SET(MAX_COMPRESSED, max_com) |
-				       AMDGPU_COPY_FLAGS_SET(NUMBER_TYPE, num_type) |
-				       AMDGPU_COPY_FLAGS_SET(DATA_FORMAT, data_format) |
-				       AMDGPU_COPY_FLAGS_SET(WRITE_COMPRESS_DISABLE,
-							     write_compress_disable));
+			max_com = AMDGPU_TILING_GET(
+				tiling_flags, GFX12_DCC_MAX_COMPRESSED_BLOCK);
+			num_type = AMDGPU_TILING_GET(tiling_flags,
+						     GFX12_DCC_NUMBER_TYPE);
+			data_format = AMDGPU_TILING_GET(tiling_flags,
+							GFX12_DCC_DATA_FORMAT);
+			write_compress_disable = AMDGPU_TILING_GET(
+				tiling_flags, GFX12_DCC_WRITE_COMPRESS_DISABLE);
+			copy_flags |=
+				(AMDGPU_COPY_FLAGS_SET(MAX_COMPRESSED,
+						       max_com) |
+				 AMDGPU_COPY_FLAGS_SET(NUMBER_TYPE, num_type) |
+				 AMDGPU_COPY_FLAGS_SET(DATA_FORMAT,
+						       data_format) |
+				 AMDGPU_COPY_FLAGS_SET(WRITE_COMPRESS_DISABLE,
+						       write_compress_disable));
 		}
 
 		r = amdgpu_copy_buffer(adev, entity, from, to, cur_size, resv,
-				       &next, src_vm_flush || dst_vm_flush, copy_flags);
+				       &next, src_vm_flush || dst_vm_flush,
+				       copy_flags);
 		if (r)
 			goto error;
 
@@ -398,8 +404,7 @@ error:
  * This is a helper called by amdgpu_bo_move() and amdgpu_move_vram_ram() to
  * help move buffers to and from VRAM.
  */
-static int amdgpu_move_blit(struct ttm_buffer_object *bo,
-			    bool evict,
+static int amdgpu_move_blit(struct ttm_buffer_object *bo, bool evict,
 			    struct ttm_resource *new_mem,
 			    struct ttm_resource *old_mem)
 {
@@ -419,15 +424,12 @@ static int amdgpu_move_blit(struct ttm_buffer_object *bo,
 	dst.offset = 0;
 
 	e = atomic_inc_return(&adev->mman.next_move_entity) %
-			      adev->mman.num_move_entities;
+	    adev->mman.num_move_entities;
 	entity = &adev->mman.move_entities[e];
 
-	r = amdgpu_ttm_copy_mem_to_mem(adev,
-				       entity,
-				       &src, &dst,
-				       new_mem->size,
-				       amdgpu_bo_encrypted(abo),
-				       bo->base.resv, &fence);
+	r = amdgpu_ttm_copy_mem_to_mem(adev, entity, &src, &dst, new_mem->size,
+				       amdgpu_bo_encrypted(abo), bo->base.resv,
+				       &fence);
 	if (r)
 		goto error;
 
@@ -436,7 +438,8 @@ static int amdgpu_move_blit(struct ttm_buffer_object *bo,
 	    (abo->flags & AMDGPU_GEM_CREATE_VRAM_WIPE_ON_RELEASE)) {
 		struct dma_fence *wipe_fence = NULL;
 		r = amdgpu_ttm_clear_buffer(entity, abo, NULL, &wipe_fence,
-					    false, AMDGPU_KERNEL_JOB_ID_MOVE_BLIT);
+					    false,
+					    AMDGPU_KERNEL_JOB_ID_MOVE_BLIT);
 		if (r) {
 			goto error;
 		} else if (wipe_fence) {
@@ -477,7 +480,8 @@ bool amdgpu_res_cpu_visible(struct amdgpu_device *adev,
 		return false;
 
 	if (res->mem_type == TTM_PL_SYSTEM || res->mem_type == TTM_PL_TT ||
-	    res->mem_type == AMDGPU_PL_PREEMPT || res->mem_type == AMDGPU_PL_DOORBELL ||
+	    res->mem_type == AMDGPU_PL_PREEMPT ||
+	    res->mem_type == AMDGPU_PL_DOORBELL ||
 	    res->mem_type == AMDGPU_PL_MMIO_REMAP)
 		return true;
 
@@ -520,8 +524,7 @@ static bool amdgpu_res_copyable(struct amdgpu_device *adev,
  */
 static int amdgpu_bo_move(struct ttm_buffer_object *bo, bool evict,
 			  struct ttm_operation_ctx *ctx,
-			  struct ttm_resource *new_mem,
-			  struct ttm_place *hop)
+			  struct ttm_resource *new_mem, struct ttm_place *hop)
 {
 	struct amdgpu_device *adev;
 	struct amdgpu_bo *abo;
@@ -547,8 +550,8 @@ static int amdgpu_bo_move(struct ttm_buffer_object *bo, bool evict,
 	abo = ttm_to_amdgpu_bo(bo);
 	adev = amdgpu_ttm_adev(bo->bdev);
 
-	if (!old_mem || (old_mem->mem_type == TTM_PL_SYSTEM &&
-			 bo->ttm == NULL)) {
+	if (!old_mem ||
+	    (old_mem->mem_type == TTM_PL_SYSTEM && bo->ttm == NULL)) {
 		amdgpu_bo_move_notify(bo, evict, new_mem);
 		ttm_bo_move_null(bo, new_mem);
 		return 0;
@@ -704,9 +707,12 @@ static unsigned long amdgpu_ttm_io_mem_pfn(struct ttm_buffer_object *bo,
 			 &cursor);
 
 	if (bo->resource->mem_type == AMDGPU_PL_DOORBELL)
-		return ((uint64_t)(adev->doorbell.base + cursor.start)) >> PAGE_SHIFT;
+		return ((uint64_t)(adev->doorbell.base + cursor.start)) >>
+		       PAGE_SHIFT;
 	else if (bo->resource->mem_type == AMDGPU_PL_MMIO_REMAP)
-		return ((uint64_t)(adev->rmmio_remap.bus_addr + cursor.start)) >> PAGE_SHIFT;
+		return ((uint64_t)(adev->rmmio_remap.bus_addr +
+				   cursor.start)) >>
+		       PAGE_SHIFT;
 
 	return (adev->gmc.aper_base + cursor.start) >> PAGE_SHIFT;
 }
@@ -736,17 +742,19 @@ uint64_t amdgpu_ttm_domain_start(struct amdgpu_device *adev, uint32_t type)
  * TTM backend functions.
  */
 struct amdgpu_ttm_tt {
-	struct ttm_tt	ttm;
-	struct drm_gem_object	*gobj;
-	u64			offset;
-	uint64_t		userptr;
-	struct task_struct	*usertask;
-	uint32_t		userflags;
-	bool			bound;
-	int32_t			pool_id;
+	struct ttm_tt ttm;
+	struct drm_gem_object *gobj;
+	u64 offset;
+	uint64_t userptr;
+	struct task_struct *usertask;
+	uint32_t userflags;
+	bool bound;
+	int32_t pool_id;
+	void			*cma_cpu_addr;
+	dma_addr_t		cma_dma_addr;
 };
 
-#define ttm_to_amdgpu_ttm_tt(ptr)	container_of(ptr, struct amdgpu_ttm_tt, ttm)
+#define ttm_to_amdgpu_ttm_tt(ptr) container_of(ptr, struct amdgpu_ttm_tt, ttm)
 
 #ifdef CONFIG_DRM_AMDGPU_USERPTR
 /*
@@ -812,12 +820,15 @@ out_unlock:
  * that backs user memory and will ultimately be mapped into the device
  * address space.
  */
-void amdgpu_ttm_tt_set_user_pages(struct ttm_tt *ttm, struct amdgpu_hmm_range *range)
+void amdgpu_ttm_tt_set_user_pages(struct ttm_tt *ttm,
+				  struct amdgpu_hmm_range *range)
 {
 	unsigned long i;
 
 	for (i = 0; i < ttm->num_pages; ++i)
-		ttm->pages[i] = range ? hmm_pfn_to_page(range->hmm_range.hmm_pfns[i]) : NULL;
+		ttm->pages[i] =
+			range ? hmm_pfn_to_page(range->hmm_range.hmm_pfns[i]) :
+				NULL;
 }
 
 /*
@@ -831,8 +842,8 @@ static int amdgpu_ttm_tt_pin_userptr(struct ttm_device *bdev,
 	struct amdgpu_device *adev = amdgpu_ttm_adev(bdev);
 	struct amdgpu_ttm_tt *gtt = ttm_to_amdgpu_ttm_tt(ttm);
 	int write = !(gtt->userflags & AMDGPU_GEM_USERPTR_READONLY);
-	enum dma_data_direction direction = write ?
-		DMA_BIDIRECTIONAL : DMA_TO_DEVICE;
+	enum dma_data_direction direction = write ? DMA_BIDIRECTIONAL :
+						    DMA_TO_DEVICE;
 	int r;
 
 	/* Allocate an SG array and squash pages into it */
@@ -870,8 +881,8 @@ static void amdgpu_ttm_tt_unpin_userptr(struct ttm_device *bdev,
 	struct amdgpu_device *adev = amdgpu_ttm_adev(bdev);
 	struct amdgpu_ttm_tt *gtt = ttm_to_amdgpu_ttm_tt(ttm);
 	int write = !(gtt->userflags & AMDGPU_GEM_USERPTR_READONLY);
-	enum dma_data_direction direction = write ?
-		DMA_BIDIRECTIONAL : DMA_TO_DEVICE;
+	enum dma_data_direction direction = write ? DMA_BIDIRECTIONAL :
+						    DMA_TO_DEVICE;
 
 	/* double check that we don't free the table twice */
 	if (!ttm->sg || !ttm->sg->sgl)
@@ -890,7 +901,7 @@ static void amdgpu_ttm_tt_unpin_userptr(struct ttm_device *bdev,
  * Ctrl stack and modify their memory type to NC.
  */
 static void amdgpu_ttm_gart_bind_gfx9_mqd(struct amdgpu_device *adev,
-				struct ttm_tt *ttm, uint64_t flags)
+					  struct ttm_tt *ttm, uint64_t flags)
 {
 	struct amdgpu_ttm_tt *gtt = (void *)ttm;
 	uint64_t total_pages = ttm->num_pages;
@@ -902,16 +913,14 @@ static void amdgpu_ttm_gart_bind_gfx9_mqd(struct amdgpu_device *adev,
 	do_div(pages_per_xcc, num_xcc);
 
 	for (i = 0, page_idx = 0; i < num_xcc; i++, page_idx += pages_per_xcc) {
-		amdgpu_gart_map_gfx9_mqd(adev,
-				gtt->offset + (page_idx << PAGE_SHIFT),
-				pages_per_xcc, &gtt->ttm.dma_address[page_idx],
-				flags);
+		amdgpu_gart_map_gfx9_mqd(
+			adev, gtt->offset + (page_idx << PAGE_SHIFT),
+			pages_per_xcc, &gtt->ttm.dma_address[page_idx], flags);
 	}
 }
 
 static void amdgpu_ttm_gart_bind(struct amdgpu_device *adev,
-				 struct ttm_buffer_object *tbo,
-				 uint64_t flags)
+				 struct ttm_buffer_object *tbo, uint64_t flags)
 {
 	struct amdgpu_bo *abo = ttm_to_amdgpu_bo(tbo);
 	struct ttm_tt *ttm = tbo->ttm;
@@ -935,8 +944,7 @@ static void amdgpu_ttm_gart_bind(struct amdgpu_device *adev,
  * Called by ttm_tt_bind() on behalf of ttm_bo_handle_move_mem().
  * This handles binding GTT memory to the device address space.
  */
-static int amdgpu_ttm_backend_bind(struct ttm_device *bdev,
-				   struct ttm_tt *ttm,
+static int amdgpu_ttm_backend_bind(struct ttm_device *bdev, struct ttm_tt *ttm,
 				   struct ttm_resource *bo_mem)
 {
 	struct amdgpu_device *adev = amdgpu_ttm_adev(bdev);
@@ -1165,9 +1173,10 @@ int amdgpu_ttm_mmio_remap_alloc_sgt(struct amdgpu_device *adev,
 		return r;
 	}
 	sg = (*sgt)->sgl;
-	sg_set_page(sg, NULL, cur.size, 0);  /* WHY: I/O space → no pages */
+	sg_set_page(sg, NULL, cur.size, 0); /* WHY: I/O space → no pages */
 
-	dma = dma_map_resource(dev, phys, cur.size, dir, DMA_ATTR_SKIP_CPU_SYNC);
+	dma = dma_map_resource(dev, phys, cur.size, dir,
+			       DMA_ATTR_SKIP_CPU_SYNC);
 	if (dma_mapping_error(dev, dma)) {
 		sg_free_table(*sgt);
 		kfree(*sgt);
@@ -1184,8 +1193,8 @@ void amdgpu_ttm_mmio_remap_free_sgt(struct device *dev,
 {
 	struct scatterlist *sg = sgt->sgl;
 
-	dma_unmap_resource(dev, sg_dma_address(sg), sg_dma_len(sg),
-			   dir, DMA_ATTR_SKIP_CPU_SYNC);
+	dma_unmap_resource(dev, sg_dma_address(sg), sg_dma_len(sg), dir,
+			   DMA_ATTR_SKIP_CPU_SYNC);
 	sg_free_table(sgt);
 	kfree(sgt);
 }
@@ -1235,8 +1244,7 @@ static struct ttm_tt *amdgpu_ttm_tt_create(struct ttm_buffer_object *bo,
  * Map the pages of a ttm_tt object to an address space visible
  * to the underlying device.
  */
-static int amdgpu_ttm_tt_populate(struct ttm_device *bdev,
-				  struct ttm_tt *ttm,
+static int amdgpu_ttm_tt_populate(struct ttm_device *bdev, struct ttm_tt *ttm,
 				  struct ttm_operation_ctx *ctx)
 {
 	struct amdgpu_device *adev = amdgpu_ttm_adev(bdev);
@@ -1255,6 +1263,34 @@ static int amdgpu_ttm_tt_populate(struct ttm_device *bdev,
 
 	if (ttm->page_flags & TTM_TT_FLAG_EXTERNAL)
 		return 0;
+
+	if (!adev->pdev && ttm->num_pages > 1 && gtt->gobj) {
+		struct amdgpu_bo *abo = gem_to_amdgpu_bo(gtt->gobj);
+
+		if (abo->flags & AMDGPU_GEM_CREATE_VRAM_CONTIGUOUS) {
+			size_t size = (size_t)ttm->num_pages << PAGE_SHIFT;
+			dma_addr_t dma_addr;
+			void *cpu_addr;
+
+			cpu_addr = dma_alloc_coherent(adev->dev, size,
+						      &dma_addr, GFP_KERNEL);
+			if (cpu_addr) {
+				gtt->cma_cpu_addr = cpu_addr;
+				gtt->cma_dma_addr = dma_addr;
+				for (i = 0; i < ttm->num_pages; ++i) {
+					void *vaddr = cpu_addr + ((size_t)i << PAGE_SHIFT);
+
+					ttm->pages[i] = is_vmalloc_addr(vaddr) ?
+						vmalloc_to_page(vaddr) :
+						virt_to_page(vaddr);
+					ttm->dma_address[i] = dma_addr +
+						((dma_addr_t)i << PAGE_SHIFT);
+					ttm->pages[i]->mapping = bdev->dev_mapping;
+				}
+				return 0;
+			}
+		}
+	}
 
 	if (adev->mman.ttm_pools && gtt->pool_id >= 0)
 		pool = &adev->mman.ttm_pools[gtt->pool_id];
@@ -1301,12 +1337,102 @@ static void amdgpu_ttm_tt_unpopulate(struct ttm_device *bdev,
 
 	adev = amdgpu_ttm_adev(bdev);
 
+	if (gtt->cma_cpu_addr) {
+		dma_free_coherent(adev->dev, (size_t)ttm->num_pages << PAGE_SHIFT,
+				  gtt->cma_cpu_addr, gtt->cma_dma_addr);
+		gtt->cma_cpu_addr = NULL;
+		gtt->cma_dma_addr = 0;
+		return;
+	}
+
 	if (adev->mman.ttm_pools && gtt->pool_id >= 0)
 		pool = &adev->mman.ttm_pools[gtt->pool_id];
 	else
 		pool = &adev->mman.bdev.pool;
 
 	return ttm_pool_free(pool, ttm);
+}
+
+int amdgpu_ttm_tt_ensure_contiguous(struct amdgpu_bo *bo)
+{
+	struct amdgpu_device *adev = amdgpu_ttm_adev(bo->tbo.bdev);
+	struct ttm_tt *ttm = bo->tbo.ttm;
+	struct amdgpu_ttm_tt *gtt;
+	struct ttm_pool *pool;
+	unsigned long base_pfn;
+	dma_addr_t dma_addr;
+	void *cpu_addr;
+	bool contig = true;
+	pgoff_t i;
+
+	if (adev->pdev)
+		return 0;
+
+	bo->flags |= AMDGPU_GEM_CREATE_VRAM_CONTIGUOUS;
+
+	if (!ttm || !ttm_tt_is_populated(ttm) || ttm->num_pages <= 1)
+		return 0;
+
+	gtt = ttm_to_amdgpu_ttm_tt(ttm);
+	if (gtt->cma_cpu_addr || gtt->userptr ||
+	    (ttm->page_flags & TTM_TT_FLAG_EXTERNAL))
+		return 0;
+
+	base_pfn = page_to_pfn(ttm->pages[0]);
+	for (i = 1; i < ttm->num_pages; ++i) {
+		if (page_to_pfn(ttm->pages[i]) != base_pfn + i) {
+			contig = false;
+			break;
+		}
+	}
+	if (contig)
+		return 0;
+
+	if (bo->tbo.pin_count)
+		return -EBUSY;
+
+	cpu_addr = dma_alloc_coherent(adev->dev,
+				      (size_t)ttm->num_pages << PAGE_SHIFT,
+				      &dma_addr, GFP_KERNEL);
+	if (!cpu_addr)
+		return -ENOMEM;
+
+	for (i = 0; i < ttm->num_pages; ++i) {
+		void *src = kmap_local_page(ttm->pages[i]);
+
+		memcpy(cpu_addr + ((size_t)i << PAGE_SHIFT), src, PAGE_SIZE);
+		kunmap_local(src);
+	}
+
+	amdgpu_ttm_backend_unbind(bo->tbo.bdev, ttm);
+
+	for (i = 0; i < ttm->num_pages; ++i)
+		ttm->pages[i]->mapping = NULL;
+
+	if (adev->mman.ttm_pools && gtt->pool_id >= 0)
+		pool = &adev->mman.ttm_pools[gtt->pool_id];
+	else
+		pool = &adev->mman.bdev.pool;
+	ttm_pool_free(pool, ttm);
+
+	gtt->cma_cpu_addr = cpu_addr;
+	gtt->cma_dma_addr = dma_addr;
+	for (i = 0; i < ttm->num_pages; ++i) {
+		void *vaddr = cpu_addr + ((size_t)i << PAGE_SHIFT);
+
+		ttm->pages[i] = is_vmalloc_addr(vaddr) ?
+			vmalloc_to_page(vaddr) : virt_to_page(vaddr);
+		ttm->dma_address[i] = dma_addr + ((dma_addr_t)i << PAGE_SHIFT);
+		ttm->pages[i]->mapping = bo->tbo.bdev->dev_mapping;
+	}
+
+	amdgpu_vm_bo_invalidate(bo, true);
+
+	if (bo->tbo.resource && bo->tbo.resource->mem_type == TTM_PL_TT)
+		return amdgpu_ttm_backend_bind(bo->tbo.bdev, ttm,
+					       bo->tbo.resource);
+
+	return 0;
 }
 
 /**
@@ -1341,8 +1467,8 @@ int amdgpu_ttm_tt_get_userptr(const struct ttm_buffer_object *tbo,
  * bind userptr pages to current task and by kfd_ioctl_acquire_vm() to
  * initialize GPU VM for a KFD process.
  */
-int amdgpu_ttm_tt_set_userptr(struct ttm_buffer_object *bo,
-			      uint64_t addr, uint32_t flags)
+int amdgpu_ttm_tt_set_userptr(struct ttm_buffer_object *bo, uint64_t addr,
+			      uint32_t flags)
 {
 	struct amdgpu_ttm_tt *gtt;
 
@@ -1462,7 +1588,7 @@ uint64_t amdgpu_ttm_tt_pde_flags(struct ttm_tt *ttm, struct ttm_resource *mem)
 	}
 
 	if (mem && mem->mem_type == TTM_PL_VRAM &&
-			mem->bus.caching == ttm_cached)
+	    mem->bus.caching == ttm_cached)
 		flags |= AMDGPU_PTE_SNOOPED;
 
 	return flags;
@@ -1581,17 +1707,20 @@ static void amdgpu_ttm_vram_mm_access(struct amdgpu_device *adev, loff_t pos,
 		}
 
 		if (mask != 0xffffffff) {
-			amdgpu_device_mm_access(adev, aligned_pos, &value, 4, false);
+			amdgpu_device_mm_access(adev, aligned_pos, &value, 4,
+						false);
 			if (write) {
 				value &= ~mask;
 				value |= (*(uint32_t *)buf << shift) & mask;
-				amdgpu_device_mm_access(adev, aligned_pos, &value, 4, true);
+				amdgpu_device_mm_access(adev, aligned_pos,
+							&value, 4, true);
 			} else {
 				value = (value & mask) >> shift;
 				memcpy(buf, &value, bytes);
 			}
 		} else {
-			amdgpu_device_mm_access(adev, aligned_pos, buf, 4, write);
+			amdgpu_device_mm_access(adev, aligned_pos, buf, 4,
+						write);
 		}
 
 		pos += bytes;
@@ -1601,8 +1730,8 @@ static void amdgpu_ttm_vram_mm_access(struct amdgpu_device *adev, loff_t pos,
 }
 
 static int amdgpu_ttm_access_memory_sdma(struct ttm_buffer_object *bo,
-					unsigned long offset, void *buf,
-					int len, int write)
+					 unsigned long offset, void *buf,
+					 int len, int write)
 {
 	struct amdgpu_bo *abo = ttm_to_amdgpu_bo(bo);
 	struct amdgpu_device *adev = amdgpu_ttm_adev(abo->tbo.bdev);
@@ -1619,25 +1748,26 @@ static int amdgpu_ttm_access_memory_sdma(struct ttm_buffer_object *bo,
 	if (!adev->mman.sdma_access_ptr)
 		return -EACCES;
 
-	if (!adev->mman.buffer_funcs_enabled || !drm_dev_enter(adev_to_drm(adev), &idx))
+	if (!adev->mman.buffer_funcs_enabled ||
+	    !drm_dev_enter(adev_to_drm(adev), &idx))
 		return -ENODEV;
 
 	if (write)
 		memcpy(adev->mman.sdma_access_ptr, buf, len);
 
 	num_dw = ALIGN(adev->mman.buffer_funcs->copy_num_dw, 8);
-	r = amdgpu_job_alloc_with_ib(adev, &adev->mman.default_entity.base,
-				     AMDGPU_FENCE_OWNER_UNDEFINED,
-				     num_dw * 4, AMDGPU_IB_POOL_DELAYED,
-				     AMDGPU_KERNEL_JOB_ID_TTM_ACCESS_MEMORY_SDMA,
-				     &job);
+	r = amdgpu_job_alloc_with_ib(
+		adev, &adev->mman.default_entity.base,
+		AMDGPU_FENCE_OWNER_UNDEFINED, num_dw * 4,
+		AMDGPU_IB_POOL_DELAYED,
+		AMDGPU_KERNEL_JOB_ID_TTM_ACCESS_MEMORY_SDMA, &job);
 	if (r)
 		goto out;
 
 	mutex_lock(&adev->mman.default_entity.lock);
 	amdgpu_res_first(abo->tbo.resource, offset, len, &src_mm);
 	src_addr = amdgpu_ttm_domain_start(adev, bo->resource->mem_type) +
-		src_mm.start;
+		   src_mm.start;
 	dst_addr = amdgpu_bo_gpu_offset(adev->mman.sdma_access_bo);
 	if (write)
 		swap(src_addr, dst_addr);
@@ -1645,7 +1775,8 @@ static int amdgpu_ttm_access_memory_sdma(struct ttm_buffer_object *bo,
 	amdgpu_emit_copy_buffer(adev, &job->ibs[0], src_addr, dst_addr,
 				PAGE_SIZE, 0);
 
-	fence = amdgpu_ttm_job_submit(adev, &adev->mman.default_entity, job, num_dw);
+	fence = amdgpu_ttm_job_submit(adev, &adev->mman.default_entity, job,
+				      num_dw);
 	mutex_unlock(&adev->mman.default_entity.lock);
 
 	if (!dma_fence_wait_timeout(fence, false, adev->sdma_timeout))
@@ -1684,7 +1815,7 @@ static int amdgpu_ttm_access_memory(struct ttm_buffer_object *bo,
 		return -EIO;
 
 	if (amdgpu_device_has_timeouts_enabled(adev) &&
-			!amdgpu_ttm_access_memory_sdma(bo, offset, buf, len, write))
+	    !amdgpu_ttm_access_memory_sdma(bo, offset, buf, len, write))
 		return len;
 
 	amdgpu_res_first(bo->resource, offset, len, &cursor);
@@ -1709,8 +1840,7 @@ static int amdgpu_ttm_access_memory(struct ttm_buffer_object *bo,
 	return ret;
 }
 
-static void
-amdgpu_bo_delete_mem_notify(struct ttm_buffer_object *bo)
+static void amdgpu_bo_delete_mem_notify(struct ttm_buffer_object *bo)
 {
 	if (bo->resource && bo->resource->mem_type == TTM_PL_TT)
 		amdgpu_gtt_mgr_mark_bo_teardown(bo);
@@ -1734,9 +1864,8 @@ static struct ttm_device_funcs amdgpu_bo_driver = {
 };
 
 void amdgpu_ttm_init_vram_resv(struct amdgpu_device *adev,
-				enum amdgpu_resv_region_id id,
-				uint64_t offset, uint64_t size,
-				bool needs_cpu_map)
+			       enum amdgpu_resv_region_id id, uint64_t offset,
+			       uint64_t size, bool needs_cpu_map)
 {
 	struct amdgpu_vram_resv *resv;
 
@@ -1777,14 +1906,16 @@ static void amdgpu_ttm_init_fw_resv_region(struct amdgpu_device *adev)
 		reserve_size = (u64)280 << 20;
 		offset = adev->gmc.real_vram_size - reserve_size;
 	} else if (adev->asic_funcs && adev->asic_funcs->get_fw_reserved_info) {
-		dev_dbg(adev->dev, "Querying FW reserved region info through get_fw_reserved_info\n");
-		adev->asic_funcs->get_fw_reserved_info(adev, &reserve_size, &offset);
+		dev_dbg(adev->dev,
+			"Querying FW reserved region info through get_fw_reserved_info\n");
+		adev->asic_funcs->get_fw_reserved_info(adev, &reserve_size,
+						       &offset);
 	} else if (!reserve_size) {
 		reserve_size = DISCOVERY_TMR_OFFSET;
 		offset = adev->gmc.real_vram_size - reserve_size;
 	}
-	amdgpu_ttm_init_vram_resv(adev, AMDGPU_RESV_FW,
-				offset,	reserve_size, false);
+	amdgpu_ttm_init_vram_resv(adev, AMDGPU_RESV_FW, offset, reserve_size,
+				  false);
 }
 
 static void amdgpu_ttm_init_mem_train_resv_region(struct amdgpu_device *adev)
@@ -1803,10 +1934,8 @@ static void amdgpu_ttm_init_mem_train_resv_region(struct amdgpu_device *adev)
 
 	reserve_size = adev->mman.resv_region[AMDGPU_RESV_FW].size;
 	offset = ALIGN((adev->gmc.mc_vram_size - reserve_size - SZ_1M), SZ_1M);
-	amdgpu_ttm_init_vram_resv(adev, AMDGPU_RESV_MEM_TRAIN,
-				  offset,
-				  GDDR6_MEM_TRAINING_DATA_SIZE_IN_BYTES,
-				  false);
+	amdgpu_ttm_init_vram_resv(adev, AMDGPU_RESV_MEM_TRAIN, offset,
+				  GDDR6_MEM_TRAINING_DATA_SIZE_IN_BYTES, false);
 }
 
 static void amdgpu_ttm_init_vram_resv_regions(struct amdgpu_device *adev)
@@ -1842,9 +1971,9 @@ int amdgpu_ttm_mark_vram_reserved(struct amdgpu_device *adev,
 	if (!resv->size)
 		return 0;
 
-	ret = amdgpu_bo_create_kernel_at(adev, resv->offset, resv->size,
-					 &resv->bo,
-					 resv->needs_cpu_map ? &resv->cpu_ptr : NULL);
+	ret = amdgpu_bo_create_kernel_at(
+		adev, resv->offset, resv->size, &resv->bo,
+		resv->needs_cpu_map ? &resv->cpu_ptr : NULL);
 	if (ret) {
 		dev_err(adev->dev,
 			"reserve vram failed: id=%d offset=0x%llx size=0x%llx ret=%d\n",
@@ -1915,7 +2044,7 @@ static void amdgpu_ttm_training_data_block_init(struct amdgpu_device *adev)
 {
 	struct psp_memory_training_context *ctx = &adev->psp.mem_train_ctx;
 	struct amdgpu_vram_resv *resv =
-			&adev->mman.resv_region[AMDGPU_RESV_MEM_TRAIN];
+		&adev->mman.resv_region[AMDGPU_RESV_MEM_TRAIN];
 
 	memset(ctx, 0, sizeof(*ctx));
 
@@ -1924,10 +2053,10 @@ static void amdgpu_ttm_training_data_block_init(struct amdgpu_device *adev)
 		(adev->gmc.mc_vram_size - GDDR6_MEM_TRAINING_OFFSET);
 	ctx->train_data_size = resv->size;
 
-	DRM_DEBUG("train_data_size:%llx,p2c_train_data_offset:%llx,c2p_train_data_offset:%llx.\n",
-			ctx->train_data_size,
-			ctx->p2c_train_data_offset,
-			ctx->c2p_train_data_offset);
+	DRM_DEBUG(
+		"train_data_size:%llx,p2c_train_data_offset:%llx,c2p_train_data_offset:%llx.\n",
+		ctx->train_data_size, ctx->p2c_train_data_offset,
+		ctx->c2p_train_data_offset);
 }
 
 static int amdgpu_ttm_pools_init(struct amdgpu_device *adev)
@@ -1943,9 +2072,10 @@ static int amdgpu_ttm_pools_init(struct amdgpu_device *adev)
 		return -ENOMEM;
 
 	for (i = 0; i < adev->gmc.num_mem_partitions; i++) {
-		ttm_pool_init(&adev->mman.ttm_pools[i], adev->dev,
-			      adev->gmc.mem_partitions[i].numa.node,
-			      TTM_ALLOCATION_POOL_BENEFICIAL_ORDER(get_order(SZ_2M)));
+		ttm_pool_init(
+			&adev->mman.ttm_pools[i], adev->dev,
+			adev->gmc.mem_partitions[i].numa.node,
+			TTM_ALLOCATION_POOL_BENEFICIAL_ORDER(get_order(SZ_2M)));
 	}
 	return 0;
 }
@@ -1997,12 +2127,12 @@ static int amdgpu_ttm_alloc_mmio_remap_bo(struct amdgpu_device *adev)
 	 * replaced below with a fixed MMIO_REMAP placement.
 	 */
 	memset(&bp, 0, sizeof(bp));
-	bp.type        = ttm_bo_type_device;
-	bp.size        = AMDGPU_GPU_PAGE_SIZE;
-	bp.byte_align  = AMDGPU_GPU_PAGE_SIZE;
-	bp.domain      = 0;
-	bp.flags       = 0;
-	bp.resv        = NULL;
+	bp.type = ttm_bo_type_device;
+	bp.size = AMDGPU_GPU_PAGE_SIZE;
+	bp.byte_align = AMDGPU_GPU_PAGE_SIZE;
+	bp.domain = 0;
+	bp.flags = 0;
+	bp.resv = NULL;
 	bp.bo_ptr_size = sizeof(struct amdgpu_bo);
 	r = amdgpu_bo_create(adev, &bp, &adev->rmmio_remap.bo);
 	if (r)
@@ -2061,7 +2191,7 @@ static void amdgpu_ttm_free_mmio_remap_bo(struct amdgpu_device *adev)
 		amdgpu_bo_unreserve(adev->rmmio_remap.bo);
 	}
 
-    /*
+	/*
      * At this point we rely on normal DRM teardown ordering:
      * no new user ioctls can access the global MMIO_REMAP BO
      * once TTM teardown begins.
@@ -2070,12 +2200,10 @@ static void amdgpu_ttm_free_mmio_remap_bo(struct amdgpu_device *adev)
 	adev->rmmio_remap.bo = NULL;
 }
 
-static int amdgpu_ttm_buffer_entity_init(struct amdgpu_gtt_mgr *mgr,
-					 struct amdgpu_ttm_buffer_entity *entity,
-					 enum drm_sched_priority prio,
-					 struct drm_gpu_scheduler **scheds,
-					 int num_schedulers,
-					 u32 num_gart_windows)
+static int amdgpu_ttm_buffer_entity_init(
+	struct amdgpu_gtt_mgr *mgr, struct amdgpu_ttm_buffer_entity *entity,
+	enum drm_sched_priority prio, struct drm_gpu_scheduler **scheds,
+	int num_schedulers, u32 num_gart_windows)
 {
 	int i, r, num_pages;
 	const u64 GTT_MAX_PAGES = (AMDGPU_GTT_MAX_TRANSFER_SIZE >> PAGE_SHIFT);
@@ -2083,7 +2211,8 @@ static int amdgpu_ttm_buffer_entity_init(struct amdgpu_gtt_mgr *mgr,
 	if (ARRAY_SIZE(entity->gart_window_offs) < num_gart_windows)
 		return -EINVAL;
 
-	r = drm_sched_entity_init(&entity->base, prio, scheds, num_schedulers, NULL);
+	r = drm_sched_entity_init(&entity->base, prio, scheds, num_schedulers,
+				  NULL);
 	if (r)
 		return r;
 
@@ -2104,14 +2233,15 @@ static int amdgpu_ttm_buffer_entity_init(struct amdgpu_gtt_mgr *mgr,
 	for (i = 0; i < num_gart_windows; i++) {
 		entity->gart_window_offs[i] =
 			amdgpu_gtt_node_to_byte_offset(&entity->gart_node) +
-				i * GTT_MAX_PAGES * PAGE_SIZE;
+			i * GTT_MAX_PAGES * PAGE_SIZE;
 	}
 
 	return 0;
 }
 
-static void amdgpu_ttm_buffer_entity_fini(struct amdgpu_gtt_mgr *mgr,
-					  struct amdgpu_ttm_buffer_entity *entity)
+static void
+amdgpu_ttm_buffer_entity_fini(struct amdgpu_gtt_mgr *mgr,
+			      struct amdgpu_ttm_buffer_entity *entity)
 {
 	amdgpu_gtt_mgr_free_entries(mgr, &entity->gart_node);
 	mutex_destroy(&entity->lock);
@@ -2134,14 +2264,15 @@ int amdgpu_ttm_init(struct amdgpu_device *adev)
 
 	dma_set_max_seg_size(adev->dev, UINT_MAX);
 	/* No others user of address space so set it to 0 */
-	r = ttm_device_init(&adev->mman.bdev, &amdgpu_bo_driver, adev->dev,
-			       adev_to_drm(adev)->anon_inode->i_mapping,
-			       adev_to_drm(adev)->vma_offset_manager,
-			       (adev->need_swiotlb ?
-				TTM_ALLOCATION_POOL_USE_DMA_ALLOC : 0) |
-			       (dma_addressing_limited(adev->dev) ?
-				TTM_ALLOCATION_POOL_USE_DMA32 : 0) |
-			       TTM_ALLOCATION_POOL_BENEFICIAL_ORDER(get_order(SZ_2M)));
+	r = ttm_device_init(
+		&adev->mman.bdev, &amdgpu_bo_driver, adev->dev,
+		adev_to_drm(adev)->anon_inode->i_mapping,
+		adev_to_drm(adev)->vma_offset_manager,
+		(adev->need_swiotlb ? TTM_ALLOCATION_POOL_USE_DMA_ALLOC : 0) |
+			(dma_addressing_limited(adev->dev) ?
+				 TTM_ALLOCATION_POOL_USE_DMA32 :
+				 0) |
+			TTM_ALLOCATION_POOL_BENEFICIAL_ORDER(get_order(SZ_2M)));
 	if (r) {
 		dev_err(adev->dev,
 			"failed initializing buffer object driver(%d).\n", r);
@@ -2170,16 +2301,16 @@ int amdgpu_ttm_init(struct amdgpu_device *adev)
 #ifdef CONFIG_64BIT
 #ifdef CONFIG_X86
 	if (adev->gmc.xgmi.connected_to_cpu)
-		adev->mman.aper_base_kaddr = ioremap_cache(adev->gmc.aper_base,
-				adev->gmc.visible_vram_size);
+		adev->mman.aper_base_kaddr = ioremap_cache(
+			adev->gmc.aper_base, adev->gmc.visible_vram_size);
 	else
 #endif
-	if (adev->gmc.is_app_apu)
+		if (adev->gmc.is_app_apu)
 		DRM_DEBUG_DRIVER(
 			"No need to ioremap when real vram size is 0\n");
 	else
-		adev->mman.aper_base_kaddr = ioremap_wc(adev->gmc.aper_base,
-				adev->gmc.visible_vram_size);
+		adev->mman.aper_base_kaddr = ioremap_wc(
+			adev->gmc.aper_base, adev->gmc.visible_vram_size);
 #endif
 
 	amdgpu_ttm_init_vram_resv_regions(adev);
@@ -2193,7 +2324,7 @@ int amdgpu_ttm_init(struct amdgpu_device *adev)
 
 	if (adev->mman.resv_region[AMDGPU_RESV_MEM_TRAIN].size) {
 		struct psp_memory_training_context *ctx =
-					&adev->psp.mem_train_ctx;
+			&adev->psp.mem_train_ctx;
 
 		amdgpu_ttm_training_data_block_init(adev);
 		ctx->init = PSP_MEM_TRAIN_RESERVE_SUCCESS;
@@ -2209,10 +2340,12 @@ int amdgpu_ttm_init(struct amdgpu_device *adev)
 	if (amdgpu_gtt_size != -1) {
 		uint64_t configured_size = (uint64_t)amdgpu_gtt_size << 20;
 
-		drm_warn(&adev->ddev,
+		drm_warn(
+			&adev->ddev,
 			"Configuring gttsize via module parameter is deprecated, please use ttm.pages_limit\n");
 		if (gtt_size != configured_size)
-			drm_warn(&adev->ddev,
+			drm_warn(
+				&adev->ddev,
 				"GTT size has been set as %llu but TTM size has been set as %llu, this is unusual\n",
 				configured_size, gtt_size);
 
@@ -2225,9 +2358,10 @@ int amdgpu_ttm_init(struct amdgpu_device *adev)
 
 		if (gtt_size > phys_ram) {
 			gtt_size = phys_ram;
-			dev_info(adev->dev,
-				 "Capping GTT to %uM to not exceed available system memory\n",
-				 (unsigned int)(gtt_size / (1024 * 1024)));
+			dev_info(
+				adev->dev,
+				"Capping GTT to %uM to not exceed available system memory\n",
+				(unsigned int)(gtt_size / (1024 * 1024)));
 		}
 	}
 
@@ -2246,7 +2380,8 @@ int amdgpu_ttm_init(struct amdgpu_device *adev)
 	}
 
 	/* Initialize doorbell pool on PCI BAR */
-	r = amdgpu_ttm_init_on_chip(adev, AMDGPU_PL_DOORBELL, adev->doorbell.size / PAGE_SIZE);
+	r = amdgpu_ttm_init_on_chip(adev, AMDGPU_PL_DOORBELL,
+				    adev->doorbell.size / PAGE_SIZE);
 	if (r) {
 		dev_err(adev->dev, "Failed initializing doorbell heap.\n");
 		goto err_fini;
@@ -2307,11 +2442,11 @@ int amdgpu_ttm_init(struct amdgpu_device *adev)
 	}
 
 	if (amdgpu_bo_create_kernel(adev, PAGE_SIZE, PAGE_SIZE,
-				AMDGPU_GEM_DOMAIN_GTT,
-				&adev->mman.sdma_access_bo, NULL,
-				&adev->mman.sdma_access_ptr))
+				    AMDGPU_GEM_DOMAIN_GTT,
+				    &adev->mman.sdma_access_bo, NULL,
+				    &adev->mman.sdma_access_ptr))
 		drm_warn(adev_to_drm(adev),
-				"Debug VRAM access will use slowpath MM access\n");
+			 "Debug VRAM access will use slowpath MM access\n");
 
 	return 0;
 
@@ -2334,14 +2469,16 @@ void amdgpu_ttm_fini(struct amdgpu_device *adev)
 	/* return the stolen vga memory back to VRAM */
 	if (!adev->gmc.is_app_apu) {
 		amdgpu_ttm_unmark_vram_reserved(adev, AMDGPU_RESV_STOLEN_VGA);
-		amdgpu_ttm_unmark_vram_reserved(adev, AMDGPU_RESV_STOLEN_EXTENDED);
+		amdgpu_ttm_unmark_vram_reserved(adev,
+						AMDGPU_RESV_STOLEN_EXTENDED);
 		/* return the FW reserved memory back to VRAM */
 		amdgpu_ttm_unmark_vram_reserved(adev, AMDGPU_RESV_FW);
 		amdgpu_ttm_unmark_vram_reserved(adev, AMDGPU_RESV_FW_EXTEND);
-		amdgpu_ttm_unmark_vram_reserved(adev, AMDGPU_RESV_STOLEN_RESERVED);
+		amdgpu_ttm_unmark_vram_reserved(adev,
+						AMDGPU_RESV_STOLEN_RESERVED);
 	}
 	amdgpu_bo_free_kernel(&adev->mman.sdma_access_bo, NULL,
-					&adev->mman.sdma_access_ptr);
+			      &adev->mman.sdma_access_ptr);
 
 	amdgpu_ttm_free_mmio_remap_bo(adev);
 	amdgpu_ttm_unmark_vram_reserved(adev, AMDGPU_RESV_FW_VRAM_USAGE);
@@ -2383,7 +2520,8 @@ void amdgpu_ttm_fini(struct amdgpu_device *adev)
  */
 void amdgpu_ttm_enable_buffer_funcs(struct amdgpu_device *adev)
 {
-	struct ttm_resource_manager *man = ttm_manager_type(&adev->mman.bdev, TTM_PL_VRAM);
+	struct ttm_resource_manager *man =
+		ttm_manager_type(&adev->mman.bdev, TTM_PL_VRAM);
 	u32 num_clear_entities, num_move_entities, sdma_ip_version;
 	int r, i, j;
 
@@ -2392,28 +2530,31 @@ void amdgpu_ttm_enable_buffer_funcs(struct amdgpu_device *adev)
 		return;
 
 	if (!adev->mman.num_buffer_funcs_scheds) {
-		dev_warn(adev->dev, "Not enabling DMA transfers for in kernel use");
+		dev_warn(adev->dev,
+			 "Not enabling DMA transfers for in kernel use");
 		return;
 	}
 
 	/* default_entity doesn't need multiple schedulers so pass only 1. */
 	r = amdgpu_ttm_buffer_entity_init(&adev->mman.gtt_mgr,
-						&adev->mman.default_entity,
-						DRM_SCHED_PRIORITY_KERNEL,
-						adev->mman.buffer_funcs_scheds, 1, 0);
+					  &adev->mman.default_entity,
+					  DRM_SCHED_PRIORITY_KERNEL,
+					  adev->mman.buffer_funcs_scheds, 1, 0);
 	if (r < 0) {
-		dev_err(adev->dev,
-			"Failed setting up TTM entity (%d)\n", r);
+		dev_err(adev->dev, "Failed setting up TTM entity (%d)\n", r);
 		return;
 	}
 
-	num_clear_entities = MIN(adev->mman.num_buffer_funcs_scheds, TTM_NUM_MOVE_FENCES);
-	num_move_entities = MIN(adev->mman.num_buffer_funcs_scheds, TTM_NUM_MOVE_FENCES);
+	num_clear_entities =
+		MIN(adev->mman.num_buffer_funcs_scheds, TTM_NUM_MOVE_FENCES);
+	num_move_entities =
+		MIN(adev->mman.num_buffer_funcs_scheds, TTM_NUM_MOVE_FENCES);
 	/* TODO: workaround for DCC corruption when moving BOs from multiple queues at
 	 * the same time: use a single queue until the root cause is identified and fixed.
 	 */
 	sdma_ip_version = amdgpu_ip_version(adev, SDMA0_HWIP, 0);
-	if (sdma_ip_version == IP_VERSION(7, 0, 0) || sdma_ip_version == IP_VERSION(7, 0, 1))
+	if (sdma_ip_version == IP_VERSION(7, 0, 0) ||
+	    sdma_ip_version == IP_VERSION(7, 0, 1))
 		num_move_entities = 1;
 	if (amdgpu_ip_version(adev, GC_HWIP, 0) == IP_VERSION(9, 4, 1) ||
 	    amdgpu_ip_version(adev, GC_HWIP, 0) == IP_VERSION(9, 4, 2) ||
@@ -2423,8 +2564,8 @@ void amdgpu_ttm_enable_buffer_funcs(struct amdgpu_device *adev)
 	    amdgpu_ip_version(adev, GC_HWIP, 0) == IP_VERSION(12, 1, 0))
 		num_clear_entities = 1;
 
-	adev->mman.clear_entities = kzalloc_objs(struct amdgpu_ttm_buffer_entity,
-						 num_clear_entities);
+	adev->mman.clear_entities = kzalloc_objs(
+		struct amdgpu_ttm_buffer_entity, num_clear_entities);
 	atomic_set(&adev->mman.next_clear_entity, 0);
 	if (!adev->mman.clear_entities)
 		goto error_free_default_entity;
@@ -2433,8 +2574,7 @@ void amdgpu_ttm_enable_buffer_funcs(struct amdgpu_device *adev)
 
 	for (i = 0; i < num_clear_entities; i++) {
 		r = amdgpu_ttm_buffer_entity_init(
-			&adev->mman.gtt_mgr,
-			&adev->mman.clear_entities[i],
+			&adev->mman.gtt_mgr, &adev->mman.clear_entities[i],
 			DRM_SCHED_PRIORITY_KERNEL,
 			adev->mman.buffer_funcs_scheds,
 			adev->mman.num_buffer_funcs_scheds, 1);
@@ -2442,7 +2582,8 @@ void amdgpu_ttm_enable_buffer_funcs(struct amdgpu_device *adev)
 		if (r < 0) {
 			for (j = 0; j < i; j++)
 				amdgpu_ttm_buffer_entity_fini(
-					&adev->mman.gtt_mgr, &adev->mman.clear_entities[j]);
+					&adev->mman.gtt_mgr,
+					&adev->mman.clear_entities[j]);
 			adev->mman.num_clear_entities = 0;
 			kfree(adev->mman.clear_entities);
 			goto error_free_default_entity;
@@ -2453,8 +2594,7 @@ void amdgpu_ttm_enable_buffer_funcs(struct amdgpu_device *adev)
 	atomic_set(&adev->mman.next_move_entity, 0);
 	for (i = 0; i < num_move_entities; i++) {
 		r = amdgpu_ttm_buffer_entity_init(
-			&adev->mman.gtt_mgr,
-			&adev->mman.move_entities[i],
+			&adev->mman.gtt_mgr, &adev->mman.move_entities[i],
 			DRM_SCHED_PRIORITY_KERNEL,
 			adev->mman.buffer_funcs_scheds,
 			adev->mman.num_buffer_funcs_scheds, 2);
@@ -2525,24 +2665,21 @@ void amdgpu_ttm_disable_buffer_funcs(struct amdgpu_device *adev)
 
 static int amdgpu_ttm_prepare_job(struct amdgpu_device *adev,
 				  struct amdgpu_ttm_buffer_entity *entity,
-				  unsigned int num_dw,
-				  struct dma_resv *resv,
-				  bool vm_needs_flush,
-				  struct amdgpu_job **job,
+				  unsigned int num_dw, struct dma_resv *resv,
+				  bool vm_needs_flush, struct amdgpu_job **job,
 				  u64 k_job_id)
 {
 	enum amdgpu_ib_pool_type pool = AMDGPU_IB_POOL_DELAYED;
 	int r;
 	r = amdgpu_job_alloc_with_ib(adev, &entity->base,
-				     AMDGPU_FENCE_OWNER_UNDEFINED,
-				     num_dw * 4, pool, k_job_id, job);
+				     AMDGPU_FENCE_OWNER_UNDEFINED, num_dw * 4,
+				     pool, k_job_id, job);
 	if (r)
 		return r;
 
 	if (vm_needs_flush) {
-		(*job)->vm_pd_addr = amdgpu_gmc_pd_addr(adev->gmc.pdb0_bo ?
-							adev->gmc.pdb0_bo :
-							adev->gart.bo);
+		(*job)->vm_pd_addr = amdgpu_gmc_pd_addr(
+			adev->gmc.pdb0_bo ? adev->gmc.pdb0_bo : adev->gart.bo);
 		(*job)->vm_needs_flush = true;
 	}
 	if (!resv)
@@ -2575,11 +2712,10 @@ static int amdgpu_calc_bytes_per_packet(u32 max_bytes_per_packet,
 
 int amdgpu_copy_buffer(struct amdgpu_device *adev,
 		       struct amdgpu_ttm_buffer_entity *entity,
-		       uint64_t src_offset,
-		       uint64_t dst_offset, uint32_t byte_count,
-		       struct dma_resv *resv,
-		       struct dma_fence **fence,
-		       bool vm_needs_flush, uint32_t copy_flags)
+		       uint64_t src_offset, uint64_t dst_offset,
+		       uint32_t byte_count, struct dma_resv *resv,
+		       struct dma_fence **fence, bool vm_needs_flush,
+		       uint32_t copy_flags)
 {
 	unsigned int num_loops, num_dw;
 	struct amdgpu_ring *ring;
@@ -2596,13 +2732,12 @@ int amdgpu_copy_buffer(struct amdgpu_device *adev,
 		return -EINVAL;
 	}
 
-	max_bytes = amdgpu_calc_bytes_per_packet(adev->mman.buffer_funcs->copy_max_bytes,
-						 byte_count);
+	max_bytes = amdgpu_calc_bytes_per_packet(
+		adev->mman.buffer_funcs->copy_max_bytes, byte_count);
 	num_loops = DIV_ROUND_UP(byte_count, max_bytes);
 	num_dw = ALIGN(num_loops * adev->mman.buffer_funcs->copy_num_dw, 8);
-	r = amdgpu_ttm_prepare_job(adev, entity, num_dw,
-				   resv, vm_needs_flush, &job,
-				   AMDGPU_KERNEL_JOB_ID_TTM_COPY_BUFFER);
+	r = amdgpu_ttm_prepare_job(adev, entity, num_dw, resv, vm_needs_flush,
+				   &job, AMDGPU_KERNEL_JOB_ID_TTM_COPY_BUFFER);
 	if (r)
 		goto error_free;
 
@@ -2610,7 +2745,8 @@ int amdgpu_copy_buffer(struct amdgpu_device *adev,
 		uint32_t cur_size_in_bytes = min(byte_count, max_bytes);
 
 		amdgpu_emit_copy_buffer(adev, &job->ibs[0], src_offset,
-					dst_offset, cur_size_in_bytes, copy_flags);
+					dst_offset, cur_size_in_bytes,
+					copy_flags);
 		src_offset += cur_size_in_bytes;
 		dst_offset += cur_size_in_bytes;
 		byte_count -= cur_size_in_bytes;
@@ -2628,11 +2764,9 @@ error_free:
 
 static int amdgpu_ttm_fill_mem(struct amdgpu_device *adev,
 			       struct amdgpu_ttm_buffer_entity *entity,
-			       uint32_t src_data,
-			       uint64_t dst_addr, uint32_t byte_count,
-			       struct dma_resv *resv,
-			       struct dma_fence **fence,
-			       bool vm_needs_flush,
+			       uint32_t src_data, uint64_t dst_addr,
+			       uint32_t byte_count, struct dma_resv *resv,
+			       struct dma_fence **fence, bool vm_needs_flush,
 			       u64 k_job_id)
 {
 	unsigned int num_loops, num_dw;
@@ -2641,12 +2775,12 @@ static int amdgpu_ttm_fill_mem(struct amdgpu_device *adev,
 	unsigned int i;
 	int r;
 
-	max_bytes = amdgpu_calc_bytes_per_packet(adev->mman.buffer_funcs->fill_max_bytes,
-						 byte_count);
+	max_bytes = amdgpu_calc_bytes_per_packet(
+		adev->mman.buffer_funcs->fill_max_bytes, byte_count);
 	num_loops = DIV_ROUND_UP_ULL(byte_count, max_bytes);
 	num_dw = ALIGN(num_loops * adev->mman.buffer_funcs->fill_num_dw, 8);
-	r = amdgpu_ttm_prepare_job(adev, entity, num_dw, resv,
-				   vm_needs_flush, &job, k_job_id);
+	r = amdgpu_ttm_prepare_job(adev, entity, num_dw, resv, vm_needs_flush,
+				   &job, k_job_id);
 	if (r)
 		return r;
 
@@ -2677,11 +2811,9 @@ static int amdgpu_ttm_fill_mem(struct amdgpu_device *adev,
  *
  */
 int amdgpu_ttm_clear_buffer(struct amdgpu_ttm_buffer_entity *entity,
-			    struct amdgpu_bo *bo,
-			    struct dma_resv *resv,
+			    struct amdgpu_bo *bo, struct dma_resv *resv,
 			    struct dma_fence **out_fence,
-			    bool consider_clear_status,
-			    u64 k_job_id)
+			    bool consider_clear_status, u64 k_job_id)
 {
 	struct amdgpu_device *adev = amdgpu_ttm_adev(bo->tbo.bdev);
 	struct dma_fence *fence = NULL;
@@ -2707,13 +2839,13 @@ int amdgpu_ttm_clear_buffer(struct amdgpu_ttm_buffer_entity *entity,
 		/* Never fill more than 256MiB at once to avoid timeouts */
 		cur_size = min(dst.size, 256ULL << 20);
 
-		r = amdgpu_ttm_map_buffer(entity, &bo->tbo, bo->tbo.resource, &dst,
-					  0, false, &cur_size, &to, &vm_needs_flush, false);
+		r = amdgpu_ttm_map_buffer(entity, &bo->tbo, bo->tbo.resource,
+					  &dst, 0, false, &cur_size, &to,
+					  &vm_needs_flush, false);
 		if (r)
 			goto error;
 
-		r = amdgpu_ttm_fill_mem(adev, entity,
-					0, to, cur_size, resv,
+		r = amdgpu_ttm_fill_mem(adev, entity, 0, to, cur_size, resv,
 					&next, vm_needs_flush, k_job_id);
 		if (r)
 			goto error;
@@ -2741,7 +2873,7 @@ amdgpu_ttm_next_clear_entity(struct amdgpu_device *adev)
 		return NULL;
 
 	i = atomic_inc_return(&mman->next_clear_entity) %
-			      mman->num_clear_entities;
+	    mman->num_clear_entities;
 	return &mman->clear_entities[i];
 }
 
@@ -2776,8 +2908,9 @@ int amdgpu_ttm_evict_resources(struct amdgpu_device *adev, int mem_type)
 	return ttm_resource_manager_evict_all(&adev->mman.bdev, man);
 }
 
-void amdgpu_sdma_set_buffer_funcs_scheds(struct amdgpu_device *adev,
-					 const struct amdgpu_buffer_funcs *buffer_funcs)
+void amdgpu_sdma_set_buffer_funcs_scheds(
+	struct amdgpu_device *adev,
+	const struct amdgpu_buffer_funcs *buffer_funcs)
 {
 	struct drm_gpu_scheduler *sched;
 	struct amdgpu_vmhub *hub;
@@ -2818,7 +2951,9 @@ void amdgpu_sdma_set_buffer_funcs_scheds(struct amdgpu_device *adev,
 	 */
 	adev->mman.num_buffer_funcs_scheds =
 		(adev->vm_manager.concurrent_flush &&
-		 !hub->sdma_invalidation_workaround) ? n : 1;
+		 !hub->sdma_invalidation_workaround) ?
+			n :
+			1;
 }
 
 #if defined(CONFIG_DEBUG_FS)
@@ -2873,7 +3008,7 @@ static ssize_t amdgpu_ttm_vram_read(struct file *f, char __user *buf,
  * Accesses VRAM via MMIO for debugging purposes.
  */
 static ssize_t amdgpu_ttm_vram_write(struct file *f, const char __user *buf,
-				    size_t size, loff_t *pos)
+				     size_t size, loff_t *pos)
 {
 	struct amdgpu_device *adev = file_inode(f)->i_private;
 	ssize_t result = 0;
@@ -2920,8 +3055,8 @@ static const struct file_operations amdgpu_ttm_vram_fops = {
  * GPU and the known addresses are not physical addresses but instead
  * bus addresses (e.g., what you'd put in an IB or ring buffer).
  */
-static ssize_t amdgpu_iomem_read(struct file *f, char __user *buf,
-				 size_t size, loff_t *pos)
+static ssize_t amdgpu_iomem_read(struct file *f, char __user *buf, size_t size,
+				 loff_t *pos)
 {
 	struct amdgpu_device *adev = file_inode(f)->i_private;
 	struct iommu_domain *dom;
@@ -2977,7 +3112,7 @@ static ssize_t amdgpu_iomem_read(struct file *f, char __user *buf,
  * bus addresses (e.g., what you'd put in an IB or ring buffer).
  */
 static ssize_t amdgpu_iomem_write(struct file *f, const char __user *buf,
-				 size_t size, loff_t *pos)
+				  size_t size, loff_t *pos)
 {
 	struct amdgpu_device *adev = file_inode(f)->i_private;
 	struct iommu_domain *dom;

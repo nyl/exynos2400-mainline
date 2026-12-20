@@ -97,8 +97,9 @@ static int amdgpu_dma_buf_attach(struct dma_buf *dmabuf,
 	    bo->flags & AMDGPU_GEM_CREATE_GFX12_DCC)
 		attach->peer2peer = false;
 
-	if (!amdgpu_dmabuf_is_xgmi_accessible(attach_adev, bo) &&
-	    pci_p2pdma_distance(adev->pdev, attach->dev, false) < 0)
+	if (!adev->pdev ||
+	    (!amdgpu_dmabuf_is_xgmi_accessible(attach_adev, bo) &&
+	     pci_p2pdma_distance(adev->pdev, attach->dev, false) < 0))
 		attach->peer2peer = false;
 
 	/*
@@ -429,6 +430,16 @@ struct dma_buf *amdgpu_gem_prime_export(struct drm_gem_object *gobj,
 	if (amdgpu_ttm_tt_get_usermm(bo->tbo.ttm) ||
 	    bo->flags & AMDGPU_GEM_CREATE_VM_ALWAYS_VALID)
 		return ERR_PTR(-EPERM);
+
+	if (!amdgpu_ttm_adev(bo->tbo.bdev)->pdev) {
+		ret = amdgpu_bo_reserve(bo, true);
+		if (ret)
+			return ERR_PTR(ret);
+		ret = amdgpu_ttm_tt_ensure_contiguous(bo);
+		amdgpu_bo_unreserve(bo);
+		if (ret)
+			return ERR_PTR(ret);
+	}
 
 	ret = ttm_bo_setup_export(&bo->tbo, &ctx);
 	if (ret)

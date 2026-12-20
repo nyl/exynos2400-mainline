@@ -5545,6 +5545,9 @@ static int amdgpu_device_suspend_display_audio(struct amdgpu_device *adev)
 	struct pci_dev *p = NULL;
 	u64 expires;
 
+	if (!adev->pdev)
+		return -EINVAL;
+
 	/*
 	 * For now, only BACO and mode1 reset are confirmed
 	 * to suffer the audio issue without proper suspended.

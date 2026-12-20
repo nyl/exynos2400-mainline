@@ -32,6 +32,7 @@
 #include <linux/list.h>
 #include <linux/slab.h>
 #include <linux/dma-buf.h>
+#include <linux/dma-map-ops.h>
 #include <linux/export.h>
 
 #include <drm/drm_drv.h>
@@ -717,7 +718,8 @@ int amdgpu_bo_create(struct amdgpu_device *adev,
 		/* For GPUs without spatial partitioning */
 		bo->xcp_id = 0;
 
-	if (!amdgpu_bo_support_uswc(bo->flags))
+	if ((!adev->pdev && dev_is_dma_coherent(adev->dev)) ||
+	    !amdgpu_bo_support_uswc(bo->flags))
 		bo->flags &= ~AMDGPU_GEM_CREATE_CPU_GTT_USWC;
 
 	bo->tbo.bdev = &adev->mman.bdev;

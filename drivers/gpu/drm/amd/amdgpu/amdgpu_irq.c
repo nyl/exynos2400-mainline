@@ -334,6 +334,9 @@ void amdgpu_restore_msix(struct amdgpu_device *adev)
 {
 	u16 ctrl;
 
+	if (!adev->pdev)
+		return;
+
 	pci_read_config_word(adev->pdev, adev->pdev->msix_cap + PCI_MSIX_FLAGS, &ctrl);
 	if (!(ctrl & PCI_MSIX_FLAGS_ENABLE))
 		return;

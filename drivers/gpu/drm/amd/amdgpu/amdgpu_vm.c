@@ -969,7 +969,8 @@ void amdgpu_vm_flush(struct amdgpu_ring *ring, struct amdgpu_job *job,
 	 * the first IB of a job submission after a context switch.
 	 * The double SWITCH_BUFFER here *cannot* be skipped by COND_EXEC.
 	 */
-	if (ring->funcs->emit_switch_buffer) {
+	if (adev->asic_type != CHIP_VANGOGH_LITE &&
+	    ring->funcs->emit_switch_buffer) {
 		amdgpu_ring_emit_switch_buffer(ring);
 		amdgpu_ring_emit_switch_buffer(ring);
 	}

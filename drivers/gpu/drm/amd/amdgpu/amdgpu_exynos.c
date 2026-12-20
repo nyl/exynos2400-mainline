@@ -334,6 +334,7 @@ static void amdgpu_exynos_remove(struct platform_device *pdev)
 
 	if (IS_ENABLED(CONFIG_DEVFREQ_THERMAL) && priv->cdev)
 		devfreq_cooling_unregister(priv->cdev);
+	dev_pm_opp_remove_all_dynamic(&pdev->dev);
 
 	drm_dev_unregister(ddev);
 	amdgpu_driver_unload_kms(ddev);

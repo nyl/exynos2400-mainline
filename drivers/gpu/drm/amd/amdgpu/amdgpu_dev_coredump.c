@@ -369,8 +369,10 @@ amdgpu_devcoredump_format(char *buffer, size_t count, struct amdgpu_coredump_inf
 
 	/* SOC Information */
 	drm_printf(&p, "\nSOC Information\n");
-	drm_printf(&p, "SOC Device id: %d\n", coredump->adev->pdev->device);
-	drm_printf(&p, "SOC PCI Revision id: %d\n", coredump->adev->pdev->revision);
+	drm_printf(&p, "SOC Device id: %d\n",
+		   coredump->adev->pdev ? coredump->adev->pdev->device : 0);
+	drm_printf(&p, "SOC PCI Revision id: %d\n",
+		   coredump->adev->pdev ? coredump->adev->pdev->revision : 0);
 	drm_printf(&p, "SOC Family: %d\n", coredump->adev->family);
 	drm_printf(&p, "SOC Revision id: %d\n", coredump->adev->rev_id);
 	drm_printf(&p, "SOC External Revision id: %d\n", coredump->adev->external_rev_id);

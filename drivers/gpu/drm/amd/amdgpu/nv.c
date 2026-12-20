@@ -613,9 +613,13 @@ static int nv_common_early_init(struct amdgpu_ip_block *ip_block)
 
 	if (adev->asic_type == CHIP_VANGOGH_LITE) {
 		adev->asic_funcs = &nv_asic_funcs;
-		adev->family = AMDGPU_FAMILY_NV;
-		adev->rev_id = 0;
-		adev->external_rev_id = 0x1;
+		adev->family = 147; /* AMDGPU_FAMILY_MGFX */
+		adev->external_rev_id = 0x2600200;
+		if (adev->dev->of_node)
+			of_property_read_u32(adev->dev->of_node,
+					     "chip_revision",
+					     &adev->external_rev_id);
+		adev->rev_id = adev->external_rev_id;
 		adev->cg_flags = AMD_CG_SUPPORT_GFX_MGCG | AMD_CG_SUPPORT_IH_CG;
 		adev->pg_flags = 0;
 		return 0;
