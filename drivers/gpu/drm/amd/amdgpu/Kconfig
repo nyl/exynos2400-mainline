@@ -2,7 +2,7 @@
 
 config DRM_AMDGPU
 	tristate "AMD GPU"
-	depends on DRM && PCI
+	depends on DRM && (PCI || ARCH_EXYNOS || COMPILE_TEST)
 	select FW_LOADER
 	select DRM_CLIENT
 	select DRM_CLIENT_SELECTION
@@ -35,6 +35,23 @@ config DRM_AMDGPU
 	  Choose this option if you have a recent AMD Radeon graphics card.
 
 	  If M is selected, the module will be called amdgpu.
+
+config DRM_AMDGPU_PCI
+	bool
+	depends on DRM_AMDGPU && PCI
+	default y
+
+config DRM_AMDGPU_PLATFORM
+	bool
+	depends on DRM_AMDGPU
+
+config DRM_AMDGPU_EXYNOS
+	bool "Samsung Exynos (Xclipse) GPU support"
+	depends on DRM_AMDGPU && (ARCH_EXYNOS || COMPILE_TEST)
+	select DRM_AMDGPU_PLATFORM
+	help
+	  Choose this option to enable support for AMD Xclipse (RDNA) GPUs
+	  integrated on Samsung Exynos SoCs as a render-only platform device.
 
 config DRM_AMDGPU_SI
 	bool "Enable amdgpu support for SI parts"
