@@ -142,7 +142,7 @@
 	gpio-keys {
 		compatible = "gpio-keys";
 
-		pinctrl-0 = <&key_volup>;
+		pinctrl-0 = <&key_volup &hall_irq>;
 		pinctrl-names = "default";
 
 		volup-key {
@@ -150,6 +150,14 @@
 			gpios = <&gpa3 0 GPIO_ACTIVE_LOW>;
 			wakeup-source;
 			linux,code = <KEY_VOLUMEUP>;
+		};
+
+		hall-key {
+			label = "Hall Sensor";
+			gpios = <&gpa1 3 GPIO_ACTIVE_LOW>;
+			linux,input-type = <EV_SW>;
+			linux,code = <SW_LID>;
+			debounce-interval = <50>;
 		};
 	};
 
@@ -292,6 +300,13 @@
 		samsung,pins = "gpa3-0";
 		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
 		samsung,pin-pud = <EXYNOS_PIN_PULL_UP>;
+		samsung,pin-drv = <EXYNOS5433_PIN_DRV_FAST_SR4>;
+	};
+
+	hall_irq: hall-irq-pins {
+		samsung,pins = "gpa1-3";
+		samsung,pin-function = <EXYNOS_PIN_FUNC_EINT>;
+		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
 		samsung,pin-drv = <EXYNOS5433_PIN_DRV_FAST_SR4>;
 	};
 };
@@ -633,6 +648,77 @@
 	};
 };
 
+&{/} {
+	i2c-chub-imu {
+		compatible = "i2c-gpio";
+		pinctrl-0 = <&i2c_chub_imu_pins>;
+		pinctrl-names = "default";
+		sda-gpios = <&gph6 1 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN | GPIO_PULL_UP)>;
+		scl-gpios = <&gph6 0 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN | GPIO_PULL_UP)>;
+		i2c-gpio,delay-us = <2>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		imu@6b {
+			compatible = "st,lsm6dsv";
+			reg = <0x6b>;
+			vdd-supply = <&s2mps27_ldo14>;
+			vddio-supply = <&s2mps27_ldo14>;
+			mount-matrix = "1", "0", "0",
+				       "0", "-1", "0",
+				       "0", "0", "-1";
+		};
+	};
+
+	i2c-chub-mag {
+		compatible = "i2c-gpio";
+		sda-gpios = <&gph1 1 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		scl-gpios = <&gph1 0 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		i2c-gpio,delay-us = <2>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		magnetometer@c {
+			compatible = "asahi-kasei,ak09918";
+			reg = <0x0c>;
+			vdd-supply = <&s2mps27_ldo14>;
+			mount-matrix = "-1", "0", "0",
+				       "0", "1", "0",
+				       "0", "0", "-1";
+		};
+	};
+
+	i2c-chub-baro {
+		compatible = "i2c-gpio";
+		sda-gpios = <&gph1 3 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		scl-gpios = <&gph1 2 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		i2c-gpio,delay-us = <2>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		pressure@5d {
+			compatible = "st,lps22df";
+			reg = <0x5d>;
+			vdd-supply = <&s2mps27_ldo14>;
+			vddio-supply = <&s2mps27_ldo14>;
+		};
+	};
+
+	i2c-chub-als {
+		compatible = "i2c-gpio";
+		sda-gpios = <&gph6 3 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		scl-gpios = <&gph6 2 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		i2c-gpio,delay-us = <2>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		light-sensor@48 {
+			compatible = "sensortek,stk33f11";
+			reg = <0x48>;
+		};
+	};
+};
+
 &abox {
 	memory-region = <&abox_rmem>;
 	status = "okay";
@@ -645,6 +731,11 @@
 		samsung,pins = "gpb5-0", "gpb5-1", "gpb5-2", "gpb5-3";
 		samsung,pin-function = <EXYNOS_PIN_FUNC_2>;
 		samsung,pin-pud = <EXYNOS_PIN_PULL_NONE>;
+	};
+
+	i2c_chub_imu_pins: i2c-chub-imu-pins {
+		samsung,pins = "gph6-0", "gph6-1";
+		samsung,pin-pud = <EXYNOS_PIN_PULL_UP>;
 	};
 };
 
