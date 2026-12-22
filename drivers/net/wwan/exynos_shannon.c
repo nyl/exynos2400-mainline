@@ -207,6 +207,7 @@ struct exynos_shannon {
 	bool sbd_ready;
 	bool ipc_active;
 	bool init_end_sent;
+	bool cp_online;
 
 	/* Computed SBD descriptor offsets relative to ipc_mem */
 	u32 rpwp_off;
@@ -716,7 +717,8 @@ static int exynos_shannon_sbd_tx(struct exynos_shannon *sh, u8 ch,
 	wmb();
 	WRITE_ONCE(rpwp[nch + idx], next);
 	wmb();
-	exynos_shannon_ring_cp(sh, SHM_INT_NON_CMD(SHM_INT_SEND_F));
+	if (sh->cp_online)
+		exynos_shannon_ring_cp(sh, SHM_INT_NON_CMD(SHM_INT_SEND_F));
 	return 0;
 }
 
@@ -858,12 +860,23 @@ static void exynos_shannon_rx_work(struct work_struct *work)
 				dev_info(sh->dev,
 					 "PHONE_START <- CP (cp_cap=0x%08x/0x%08x, magic=0x%x, access=1); holding INIT_END (0xc2) until port open\n",
 					 cp_cap0, cp_cap1, SHM_MAGIC_IPC);
+		} else if (sh->init_end_sent && !sh->cp_online) {
+			exynos_shannon_ring_cp(sh, SHM_CMD_INIT_END);
 		}
 	} else if (msg == SHM_CMD_CRASH_EXIT) {
 		exynos_shannon_dump_state(sh, "cp-crash");
 		exynos_shannon_dump_crash_info(sh, "cp-crash");
 	} else if (msg == SHM_CMD_REQ_ACTIVE) {
 		exynos_shannon_ring_cp(sh, SHM_CMD_RES_ACTIVE);
+	}
+
+	if (!sh->cp_online && msg != SHM_CMD_INIT_START &&
+	    msg != SHM_CMD_PHONE_START && msg != SHM_CMD_CRASH_EXIT &&
+	    (st & BIT(5))) {
+		sh->cp_online = true;
+		dev_info(sh->dev, "CP online (msg=0x%x status=0x%x); flushing SBD TX\n",
+			 msg, st);
+		exynos_shannon_ring_cp(sh, SHM_INT_NON_CMD(SHM_INT_SEND_F));
 	}
 
 	exynos_shannon_rx_drain(sh);
