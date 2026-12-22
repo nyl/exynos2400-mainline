@@ -717,6 +717,25 @@
 			reg = <0x48>;
 		};
 	};
+
+	i2c-cam-pmic {
+		compatible = "i2c-gpio";
+		sda-gpios = <&gpm1 1 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		scl-gpios = <&gpm1 0 (GPIO_ACTIVE_HIGH | GPIO_OPEN_DRAIN)>;
+		i2c-gpio,delay-us = <2>;
+		#address-cells = <1>;
+		#size-cells = <0>;
+	};
+
+	leds {
+		compatible = "gpio-leds";
+
+		torch-sec1 {
+			label = "torch-sec1";
+			gpios = <&gpc1 1 GPIO_ACTIVE_HIGH>;
+			default-state = "off";
+		};
+	};
 };
 
 &abox {
