@@ -670,6 +670,7 @@ static int exynos_cp_rproc_probe(struct platform_device *pdev)
 
 	cp->mbox_cl.dev = dev;
 	cp->mbox_cl.rx_callback = exynos_cp_mbox_rx;
+	cp->mbox_cl.knows_txdone = true;
 	cp->mbox_msg = mbox_request_channel_byname(&cp->mbox_cl, "msg");
 	if (IS_ERR(cp->mbox_msg))
 		return dev_err_probe(dev, PTR_ERR(cp->mbox_msg),

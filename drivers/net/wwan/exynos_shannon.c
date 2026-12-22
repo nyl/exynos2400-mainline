@@ -392,9 +392,17 @@ static void exynos_shannon_dump_state(struct exynos_shannon *sh, const char *tag
 
 static void exynos_shannon_ring_cp(struct exynos_shannon *sh, u32 cmd)
 {
+	int ret;
+
 	writel(cmd, sh->ipc + SHM_AP2CP_MSG_OFF);
 	wmb();
-	mbox_send_message(sh->aux->mbox_msg, NULL);
+	ret = mbox_send_message(sh->aux->mbox_msg, NULL);
+	if (ret < 0)
+		dev_warn_ratelimited(sh->dev,
+				     "mbox_send_message(0x%x) failed: %d\n",
+				     cmd, ret);
+	else
+		mbox_client_txdone(sh->aux->mbox_msg, 0);
 }
 
 static void exynos_shannon_raw_write(struct exynos_shannon *sh,
@@ -828,15 +836,28 @@ static void exynos_shannon_rx_work(struct work_struct *work)
 
 		/* Match cpif.ko init_legacy_link(): clear indices, set magic=0xaa, access=1, clk_table. */
 		if (!sh->ipc_active) {
+			unsigned int p;
+
 			memset_io(sh->ipc + 0x10, 0, 0x30);
 			writel(SHM_MAGIC_IPC, sh->ipc + SHM_MAGIC_OFF);
 			writel(1, sh->ipc + SHM_ACCESS_OFF);
 			exynos_shannon_write_clk_table(sh);
 			wmb();
 			sh->ipc_active = true;
-			dev_info(sh->dev,
-				 "PHONE_START <- CP (cp_cap=0x%08x/0x%08x, magic=0x%x, access=1); holding INIT_END (0xc2) until port open\n",
-				 cp_cap0, cp_cap1, SHM_MAGIC_IPC);
+			for (p = 0; p < ARRAY_SIZE(sh->ports); p++) {
+				if (sh->ports[p].open && !sh->init_end_sent) {
+					sh->init_end_sent = true;
+					dev_info(sh->dev,
+						 "PHONE_START <- CP with port ch=0x%02x already open -> INIT_END (0xc2)\n",
+						 sh->ports[p].ch);
+					exynos_shannon_ring_cp(sh, SHM_CMD_INIT_END);
+					break;
+				}
+			}
+			if (!sh->init_end_sent)
+				dev_info(sh->dev,
+					 "PHONE_START <- CP (cp_cap=0x%08x/0x%08x, magic=0x%x, access=1); holding INIT_END (0xc2) until port open\n",
+					 cp_cap0, cp_cap1, SHM_MAGIC_IPC);
 		}
 	} else if (msg == SHM_CMD_CRASH_EXIT) {
 		exynos_shannon_dump_state(sh, "cp-crash");
