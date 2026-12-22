@@ -27,8 +27,10 @@
 
 /* IPC shared-memory offsets from S24 dtbo_2.dts and cpif.ko */
 #define SHM_MAGIC_OFF		0x00
+#define SHM_ACCESS_OFF		0x04
 #define SHM_MAGIC_BOOT		0x424f4f54U	/* "BOOT" */
-#define SHM_MAGIC_IPC		0x0000bdbdU
+#define SHM_MAGIC_BOOT_DONE	0x0000bdbdU
+#define SHM_MAGIC_IPC		0x000000aaU
 
 #define SHM_OFF_CMSG_OFF	0x60
 #define SHM_OFF_SRINFO_OFF	0x64
@@ -104,8 +106,11 @@
 #define SHM_CMD_REQ_ACTIVE	0x83
 #define SHM_CMD_RES_ACTIVE	0x84
 
-/* ap2cp_united_status: AP_STATUS (bit 1) | PDA_ACTIVE (bit 5) */
-#define SHM_AP_STATUS_READY	(BIT(1) | BIT(5))	/* 0x22 */
+/* ap_capability[0] bits matching S24 cpif.ko */
+#define SHM_AP_CAP0_PKTPROC_36BIT_ADDR BIT(2)	/* 0x4 */
+
+/* ap2cp_united_status: AP_STATUS (bit 1) | PDA_ACTIVE (bit 5) | DS_DET=1 (bit 14) */
+#define SHM_AP_STATUS_READY	(BIT(1) | BIT(5) | BIT(14))	/* 0x4022 */
 
 /* Bootloader UDL 8-byte frame commands (ch 0xd7) */
 #define UDL_CH_BOOT		0xd7
@@ -341,6 +346,10 @@ static void exynos_shannon_dump_crash_info(struct exynos_shannon *sh,
 						     sh->ipc_size - SHM_BTL_OFF),
 					       12, 10);
 	}
+
+	if (sh->ipc_size >= SHM_IPC_LOG_OFF + 0x1000)
+		exynos_shannon_dump_ascii_runs(sh, "MAIN-LOG", 0x7ff400,
+					       0xc00, 3, 64);
 }
 
 static void exynos_shannon_dump_state(struct exynos_shannon *sh, const char *tag)
@@ -781,27 +790,30 @@ static void exynos_shannon_rx_work(struct work_struct *work)
 		exynos_shannon_init_info(sh);
 		exynos_shannon_init_pktproc_dl(sh);
 		exynos_shannon_init_direct_dm(sh);
-		writel(0, sh->ipc + SHM_AP_CAP0_OFF);
+		writel(SHM_AP_CAP0_PKTPROC_36BIT_ADDR, sh->ipc + SHM_AP_CAP0_OFF);
 		writel(0, sh->ipc + SHM_AP_CAP1_OFF);
 		if (!exynos_shannon_init_sbd(sh)) {
 			wmb();
 			exynos_shannon_ring_cp(sh, SHM_CMD_PIF_INIT_DONE);
 			dev_info(sh->dev,
-				 "INIT_START (0xc1) -> PIF_INIT_DONE (0xcd) (ap_cap=0x0/0x0)\n");
+				 "INIT_START (0xc1) -> PIF_INIT_DONE (0xcd) (ap_cap=0x%lx/0x0)\n",
+				 SHM_AP_CAP0_PKTPROC_36BIT_ADDR);
 		}
 	} else if (msg == SHM_CMD_PHONE_START) {
 		u32 cp_cap0 = readl(sh->ipc + SHM_CP_CAP0_OFF);
 		u32 cp_cap1 = readl(sh->ipc + SHM_CP_CAP1_OFF);
 
-		/* Reset legacy FMT/RAW/QOS ring indices and publish CT1 clk_table. */
+		/* Match cpif.ko init_legacy_link(): clear indices, set magic=0xaa, access=1, clk_table. */
 		if (!sh->ipc_active) {
 			memset_io(sh->ipc + 0x10, 0, 0x30);
+			writel(SHM_MAGIC_IPC, sh->ipc + SHM_MAGIC_OFF);
+			writel(1, sh->ipc + SHM_ACCESS_OFF);
 			exynos_shannon_write_clk_table(sh);
 			wmb();
 			sh->ipc_active = true;
 			dev_info(sh->dev,
-				 "PHONE_START <- CP (cp_cap=0x%08x/0x%08x); holding INIT_END (0xc2) until port open\n",
-				 cp_cap0, cp_cap1);
+				 "PHONE_START <- CP (cp_cap=0x%08x/0x%08x, magic=0x%x, access=1); holding INIT_END (0xc2) until port open\n",
+				 cp_cap0, cp_cap1, SHM_MAGIC_IPC);
 		}
 	} else if (msg == SHM_CMD_CRASH_EXIT) {
 		exynos_shannon_dump_state(sh, "cp-crash");
@@ -977,61 +989,66 @@ static int exynos_shannon_probe(struct auxiliary_device *adev,
 
 	exynos_shannon_dump_state(sh, "probe");
 
-	if (readl(sh->ipc + SHM_MAGIC_OFF) == SHM_MAGIC_IPC) {
-		u32 cp_msg = readl(sh->ipc + SHM_CP2AP_MSG_OFF);
+	{
+		u32 magic = readl(sh->ipc + SHM_MAGIC_OFF);
 
-		exynos_shannon_dump_crash_info(sh, "reattach-pre");
-		sh->udl_done = true;
-		if (cp_msg == SHM_CMD_CRASH_EXIT) {
-			sh->sbd_ready = false;
-			dev_warn(dev,
-				 "CP is in CRASH_EXIT (0xc9); preserving SBD/srinfo untouched\n");
-		} else {
-			exynos_shannon_init_info(sh);
-			writel(0, sh->ipc + SHM_AP_CAP0_OFF);
-			writel(0, sh->ipc + SHM_AP_CAP1_OFF);
-			ret = exynos_shannon_init_sbd(sh);
-			sh->sbd_ready = !ret;
-			dev_info(dev,
-				 "reattaching to running MAIN CP: sbd_ready=%d rpwp=0x%x\n",
-				 sh->sbd_ready, sh->rpwp_off);
-		}
-		exynos_shannon_dump_state(sh, "reattach");
-	} else {
-		/* Ensure info region, AP status, and bootloader RAW rings are ready before UDL. */
-		exynos_shannon_init_info(sh);
-		writel(SHM_MAGIC_BOOT, sh->ipc + SHM_MAGIC_OFF);
-		writel(0, sh->ipc + SHM_RAW_TX_HEAD_OFF);
-		writel(0, sh->ipc + SHM_RAW_TX_TAIL_OFF);
-		writel(0, sh->ipc + SHM_RAW_RX_HEAD_OFF);
-		writel(0, sh->ipc + SHM_RAW_RX_TAIL_OFF);
-		writel(SHM_AP_STATUS_READY, sh->ipc + SHM_AP2CP_STATUS_OFF);
-		wmb();
+		if (magic == SHM_MAGIC_BOOT_DONE || magic == SHM_MAGIC_IPC) {
+			u32 cp_msg = readl(sh->ipc + SHM_CP2AP_MSG_OFF);
 
-		/* Run bootloader UDL handshake (0x900d -> 0xa00d, 0x9f00 -> 0xaf00). */
-		ret = exynos_shannon_udl_step(sh, UDL_CMD_START_REQ,
-					      UDL_CMD_START_ACK, "START");
-		if (!ret)
-			ret = exynos_shannon_udl_step(sh, UDL_CMD_DONE_REQ,
-						      UDL_CMD_DONE_ACK, "DONE");
-		if (!ret) {
+			exynos_shannon_dump_crash_info(sh, "reattach-pre");
 			sh->udl_done = true;
-			dev_info(dev, "UDL handshake succeeded\n");
+			if (cp_msg == SHM_CMD_CRASH_EXIT) {
+				sh->sbd_ready = false;
+				dev_warn(dev,
+					 "CP is in CRASH_EXIT (0xc9); preserving SBD/srinfo untouched\n");
+			} else {
+				exynos_shannon_init_info(sh);
+				writel(SHM_AP_CAP0_PKTPROC_36BIT_ADDR,
+				       sh->ipc + SHM_AP_CAP0_OFF);
+				writel(0, sh->ipc + SHM_AP_CAP1_OFF);
+				ret = exynos_shannon_init_sbd(sh);
+				sh->sbd_ready = !ret;
+				dev_info(dev,
+					 "reattaching to running MAIN CP: sbd_ready=%d rpwp=0x%x\n",
+					 sh->sbd_ready, sh->rpwp_off);
+			}
+			exynos_shannon_dump_state(sh, "reattach");
 		} else {
-			dev_warn(dev, "UDL handshake incomplete (%d); continuing with SBD + WWAN bring-up\n",
-				 ret);
+			/* Ensure info region, AP status, and bootloader RAW rings are ready before UDL. */
+			exynos_shannon_init_info(sh);
+			writel(SHM_MAGIC_BOOT, sh->ipc + SHM_MAGIC_OFF);
+			writel(0, sh->ipc + SHM_RAW_TX_HEAD_OFF);
+			writel(0, sh->ipc + SHM_RAW_TX_TAIL_OFF);
+			writel(0, sh->ipc + SHM_RAW_RX_HEAD_OFF);
+			writel(0, sh->ipc + SHM_RAW_RX_TAIL_OFF);
+			writel(SHM_AP_STATUS_READY, sh->ipc + SHM_AP2CP_STATUS_OFF);
+			wmb();
+
+			/* Run bootloader UDL handshake (0x900d -> 0xa00d, 0x9f00 -> 0xaf00). */
+			ret = exynos_shannon_udl_step(sh, UDL_CMD_START_REQ,
+						      UDL_CMD_START_ACK, "START");
+			if (!ret)
+				ret = exynos_shannon_udl_step(sh, UDL_CMD_DONE_REQ,
+							      UDL_CMD_DONE_ACK, "DONE");
+			if (!ret) {
+				sh->udl_done = true;
+				dev_info(dev, "UDL handshake succeeded\n");
+			} else {
+				dev_warn(dev, "UDL handshake incomplete (%d); continuing with SBD + WWAN bring-up\n",
+					 ret);
+			}
+
+			exynos_shannon_dump_state(sh, "post-udl");
+
+			/* Initialize PKTPROC_DL header, SBD descriptor table, and boot-exit magic. */
+			exynos_shannon_init_pktproc_dl(sh);
+			ret = exynos_shannon_init_sbd(sh);
+			writel(SHM_MAGIC_BOOT_DONE, sh->ipc + SHM_MAGIC_OFF);
+			sh->sbd_ready = !ret;
+			wmb();
+			msleep(200);
+			exynos_shannon_dump_state(sh, "post-sbd");
 		}
-
-		exynos_shannon_dump_state(sh, "post-udl");
-
-		/* Initialize PKTPROC_DL header, SBD descriptor table, and IPC magic. */
-		exynos_shannon_init_pktproc_dl(sh);
-		ret = exynos_shannon_init_sbd(sh);
-		writel(SHM_MAGIC_IPC, sh->ipc + SHM_MAGIC_OFF);
-		sh->sbd_ready = !ret;
-		wmb();
-		msleep(200);
-		exynos_shannon_dump_state(sh, "post-sbd");
 	}
 
 	for (i = 0; i < ARRAY_SIZE(port_defs); i++) {
