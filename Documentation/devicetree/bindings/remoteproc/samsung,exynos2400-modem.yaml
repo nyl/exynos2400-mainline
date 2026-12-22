@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: (GPL-2.0-only OR BSD-2-Clause)
+%YAML 1.2
+---
+$id: http://devicetree.org/schemas/remoteproc/samsung,exynos2400-modem.yaml#
+$schema: http://devicetree.org/meta-schemas/core.yaml#
+
+title: Samsung Exynos 2400 integrated Shannon modem (CP)
+
+maintainers:
+  - Nitescu Ion Laurentiu <me@nyl.ro>
+
+description:
+  Binding for the integrated Shannon cellular processor (CP) on Samsung
+  Exynos 2400 SoCs managed via the remoteproc framework, shared memory
+  reserved regions, PMU syscon, EL3 SMC boot service, and CP mailbox.
+
+properties:
+  compatible:
+    const: samsung,exynos2400-modem
+
+  reg:
+    maxItems: 1
+    description: AP2CP configuration register window.
+
+  interrupts:
+    maxItems: 1
+    description: CP reset request interrupt (RESET_REQ).
+
+  interrupt-names:
+    const: reset-req
+
+  memory-region:
+    minItems: 2
+    maxItems: 2
+    description:
+      Phandles to the CP firmware carveout (cp_rmem) and IPC shared memory
+      region (cp_rmem1).
+
+  memory-region-names:
+    items:
+      - const: cp
+      - const: ipc
+
+  samsung,pmu-syscon:
+    $ref: /schemas/types.yaml#/definitions/phandle
+    description: Phandle to the Exynos PMU system controller.
+
+  mboxes:
+    minItems: 1
+    description: CP mailbox doorbell channels.
+
+  mbox-names:
+    minItems: 1
+
+  firmware-name:
+    $ref: /schemas/types.yaml#/definitions/string
+    description: Path to the Samsung TOC modem firmware image.
+
+required:
+  - compatible
+  - reg
+  - memory-region
+  - memory-region-names
+  - samsung,pmu-syscon
+  - mboxes
+  - mbox-names
+
+additionalProperties: false
+
+examples:
+  - |
+    #include <dt-bindings/interrupt-controller/arm-gic.h>
+
+    modem@2a020000 {
+        compatible = "samsung,exynos2400-modem";
+        reg = <0x0 0x2a020000 0x0 0x1000>;
+        interrupts = <GIC_SPI 539 IRQ_TYPE_LEVEL_HIGH>;
+        interrupt-names = "reset-req";
+        memory-region = <&cp_rmem>, <&cp_rmem1>;
+        memory-region-names = "cp", "ipc";
+        samsung,pmu-syscon = <&pmu_system_controller>;
+        mboxes = <&cp_mailbox 0>;
+        mbox-names = "msg";
+        firmware-name = "samsung/exynos2400/e1s/modem.bin";
+    };

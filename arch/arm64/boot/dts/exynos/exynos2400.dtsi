@@ -1360,6 +1360,27 @@
 			#mbox-cells = <0>;
 		};
 
+		cp_mailbox: mailbox@129b0000 {
+			compatible = "samsung,exynos2400-cp-mbox";
+			reg = <0x0 0x129b0000 0x0 0x200>;
+			clocks = <&apm_pclk>;
+			clock-names = "pclk";
+			interrupts = <GIC_SPI 44 IRQ_TYPE_LEVEL_HIGH>;
+			#mbox-cells = <1>;
+			status = "disabled";
+		};
+
+		modem: modem@2a020000 {
+			compatible = "samsung,exynos2400-modem";
+			reg = <0x0 0x2a020000 0x0 0x1000>;
+			interrupts = <GIC_SPI 539 IRQ_TYPE_LEVEL_HIGH>;
+			interrupt-names = "reset-req";
+			samsung,pmu-syscon = <&pmu_system_controller>;
+			mboxes = <&cp_mailbox 0>;
+			mbox-names = "msg";
+			status = "disabled";
+		};
+
 		pmic_keys: keys@12930000 {
 			compatible = "samsung,s2mps27-keys";
 			reg = <0x0 0x12930000 0x0 0x1000>,

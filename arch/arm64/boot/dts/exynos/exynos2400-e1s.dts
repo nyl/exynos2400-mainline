@@ -168,7 +168,7 @@
 		#size-cells = <1>;
 		ranges;
 
-		reserved@880000000 {
+		cp_rmem: cp-rmem@880000000 {
 			reg = <0x8 0x80000000 0xd800000>;
 			no-map;
 		};
@@ -178,7 +178,7 @@
 			no-map;
 		};
 
-		reserved@890000000 {
+		cp_rmem1: cp-rmem1@890000000 {
 			reg = <0x8 0x90000000 0x1ff00000>;
 			no-map;
 		};
@@ -740,6 +740,17 @@
 
 &abox {
 	memory-region = <&abox_rmem>;
+	status = "okay";
+};
+
+&cp_mailbox {
+	status = "okay";
+};
+
+&modem {
+	memory-region = <&cp_rmem>, <&cp_rmem1>;
+	memory-region-names = "cp", "ipc";
+	firmware-name = "samsung/exynos2400/e1s/modem.bin";
 	status = "okay";
 };
 

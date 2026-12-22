@@ -385,6 +385,16 @@ config EXYNOS_ABOX_REMOTEPROC
 	  Say y or m here to support the Samsung Exynos2400 ABOX audio DSP
 	  subsystem via the remote processor framework.
 
+config EXYNOS_CP_REMOTEPROC
+	tristate "Samsung Exynos 2400 Shannon modem (CP) remoteproc support"
+	depends on ARCH_EXYNOS || COMPILE_TEST
+	depends on ARM64
+	select MFD_SYSCON
+	select MAILBOX
+	help
+	  Say y or m here to support the integrated Shannon cellular processor
+	  (CP) on Samsung Exynos 2400 SoCs via the remote processor framework.
+
 config XLNX_R5_REMOTEPROC
 	tristate "Xilinx R5 remoteproc support"
 	depends on PM && ARCH_ZYNQMP
