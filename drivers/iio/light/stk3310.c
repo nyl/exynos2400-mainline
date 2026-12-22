@@ -9,6 +9,7 @@
 
 #include <linux/array_size.h>
 #include <linux/bits.h>
+#include <linux/delay.h>
 #include <linux/dev_printk.h>
 #include <linux/device/devres.h>
 #include <linux/err.h>
@@ -46,9 +47,19 @@
 #define STK36C61_REG_BLUE_DATA_MSB		0x19
 #define STK36C61_REG_CLEAR_DATA_MSB		0x1B
 #define STK36C61_REG_CLEAR_DATA_LSB		0x1C
+#define STK33F11_REG_ALS_FIFO_CNT		0x3A
+#define STK33F11_REG_ALS_DATA_MSB		0x3C
 #define STK3310_REG_ID				0x3E
+#define STK33F11_REG_PS_FLAG			0x40
+#define STK33F11_REG_PS_DATA_MSB		0x42
+#define STK33F11_REG_PS_DATA_LSB		0x4B
 #define STK36C61_REG_GAINCTRL			0x4E
+#define STK33F11_REG_FIFO_CTRL			0x63
 #define STK3310_MAX_REG				0x80
+#define STK33F11_MAX_REG			0xFF
+
+#define STK33F11_FIFO_DIS			0x20
+#define STK33F11_FIFO_EN			0x23
 
 #define STK3310_STATE_EN_PS			BIT(0)
 #define STK3310_STATE_EN_ALS			BIT(1)
@@ -141,8 +152,15 @@ static const int stk3310_it_table[][2] = {
 	{0, 757760},	{1, 515520},	{3, 31040},	{6, 62080},
 };
 
+struct stk3310_reg_init {
+	u8 reg;
+	u8 val;
+	u8 mask;
+};
+
 struct stk3310_data {
 	struct i2c_client *client;
+	const struct stk3310_chip_info *chip_info;
 	struct mutex lock;
 	u64 timestamp;
 	struct regmap *regmap;
@@ -255,16 +273,106 @@ static const struct iio_chan_spec stk36c61_channels[] = {
 	STK36C61_INTENSITY_CHANNEL(CLEAR, STK36C61_REG_CLEAR_DATA_MSB),
 };
 
+static const struct iio_chan_spec stk33f11_channels[] = {
+	{
+		.type = IIO_LIGHT,
+		.address = STK33F11_REG_ALS_DATA_MSB,
+		.info_mask_separate =
+			BIT(IIO_CHAN_INFO_RAW) |
+			BIT(IIO_CHAN_INFO_SCALE) |
+			BIT(IIO_CHAN_INFO_INT_TIME),
+	},
+	{
+		.type = IIO_PROXIMITY,
+		.address = STK33F11_REG_PS_DATA_MSB,
+		.info_mask_separate =
+			BIT(IIO_CHAN_INFO_RAW) |
+			BIT(IIO_CHAN_INFO_SCALE) |
+			BIT(IIO_CHAN_INFO_INT_TIME),
+		.event_spec = stk3310_events,
+		.num_event_specs = ARRAY_SIZE(stk3310_events),
+		.ext_info = stk3310_ext_info,
+	},
+};
+
+static const struct stk3310_reg_init stk33f11_init_seq[] = {
+	{ 0x03, 0x06, 0x0f },
+	{ 0x05, 0x03, 0x0f },
+	{ 0x04, 0x00, 0x0f },
+	{ 0x07, 0x02, 0xff },
+	{ 0x08, 0xde, 0xff },
+	{ 0x09, 0x08, 0x0f },
+	{ 0x53, 0x1d, 0xff },
+	{ 0x54, 0x0c, 0xff },
+	{ 0x10, 0x44, 0xff },
+	{ 0x12, 0x00, 0xf0 },
+	{ 0x13, 0x40, 0x40 },
+	{ 0x15, 0x0f, 0x7f },
+	{ 0x17, 0x00, 0xff },
+	{ 0x18, 0x00, 0xff },
+	{ 0xb0, 0x00, 0x01 },
+	{ 0x63, 0x20, 0xff },
+	{ 0x69, 0x06, 0x07 },
+	{ 0x74, 0x05, 0x07 },
+	{ 0x75, 0xff, 0xff },
+	{ 0x76, 0xbe, 0xff },
+	{ 0x77, 0x00, 0x0f },
+	{ 0x78, 0x14, 0xff },
+	{ 0x79, 0x04, 0xff },
+	{ 0x81, 0x01, 0x3f },
+	{ 0x82, 0x04, 0xff },
+	{ 0x89, 0x00, 0x0f },
+	{ 0x6b, 0x03, 0xff },
+	{ 0x59, 0x40, 0xff },
+	{ 0x5a, 0x01, 0x0f },
+	{ 0x87, 0x8c, 0x8c },
+	{ 0xf7, 0x70, 0xf0 },
+	{ 0x2a, 0x00, 0xff },
+	{ 0x2b, 0x46, 0xff },
+};
+
+static bool stk33f11_is_volatile_reg(struct device *dev, unsigned int reg)
+{
+	switch (reg) {
+	case STK3310_REG_STATE:
+	case STK3310_REG_FLAG:
+	case STK33F11_REG_ALS_FIFO_CNT ... STK33F11_REG_PS_DATA_LSB:
+	case STK33F11_REG_FIFO_CTRL:
+		return true;
+	default:
+		return false;
+	}
+}
+
+static const struct regmap_config stk33f11_regmap_config = {
+	.name = STK3310_DRIVER_NAME,
+	.reg_bits = 8,
+	.val_bits = 8,
+	.max_register = STK33F11_MAX_REG,
+	.cache_type = REGCACHE_RBTREE,
+	.volatile_reg = stk33f11_is_volatile_reg,
+};
+
 /**
  * struct stk3310_chip_info - chip-specific data
  * @name: device name reported to the IIO core
  * @channels: channel specification
  * @num_channels: number of channels
+ * @regmap_config: optional chip-specific regmap configuration
+ * @init_seq: optional chip-specific register initialization sequence
+ * @init_seq_len: number of entries in @init_seq
+ * @als_fifo_oneshot: true if ALS requires one-shot FIFO capture
+ * @skip_ps_int: true to skip enabling legacy PS interrupts
  */
 struct stk3310_chip_info {
 	const char *name;
 	const struct iio_chan_spec *channels __counted_by_ptr(num_channels);
 	unsigned int num_channels;
+	const struct regmap_config *regmap_config;
+	const struct stk3310_reg_init *init_seq;
+	unsigned int init_seq_len;
+	bool als_fifo_oneshot;
+	bool skip_ps_int;
 };
 
 static const struct stk3310_chip_info stk3310_chip_info = {
@@ -283,6 +391,17 @@ static const struct stk3310_chip_info stk36c61_chip_info = {
 	.name = "stk36c61",
 	.channels = stk36c61_channels,
 	.num_channels = ARRAY_SIZE(stk36c61_channels),
+};
+
+static const struct stk3310_chip_info stk33f11_chip_info = {
+	.name = "stk33f11",
+	.channels = stk33f11_channels,
+	.num_channels = ARRAY_SIZE(stk33f11_channels),
+	.regmap_config = &stk33f11_regmap_config,
+	.init_seq = stk33f11_init_seq,
+	.init_seq_len = ARRAY_SIZE(stk33f11_init_seq),
+	.als_fifo_oneshot = true,
+	.skip_ps_int = true,
 };
 
 static IIO_CONST_ATTR(in_illuminance_scale_available, STK3310_SCALE_AVAILABLE);
@@ -468,6 +587,35 @@ static int stk3310_read_raw(struct iio_dev *indio_dev,
 	switch (mask) {
 	case IIO_CHAN_INFO_RAW:
 		mutex_lock(&data->lock);
+		if (chan->type == IIO_LIGHT && data->chip_info->als_fifo_oneshot) {
+			unsigned int cnt = 0;
+
+			ret = regmap_write(map, STK3310_REG_STATE,
+					   STK3310_STATE_EN_ALS);
+			if (ret >= 0)
+				ret = regmap_write(map, STK33F11_REG_FIFO_CTRL,
+						   STK33F11_FIFO_DIS);
+			if (ret >= 0)
+				ret = regmap_write(map, STK33F11_REG_FIFO_CTRL,
+						   STK33F11_FIFO_EN);
+			if (ret >= 0)
+				ret = regmap_read_poll_timeout(map,
+						STK33F11_REG_ALS_FIFO_CNT,
+						cnt, cnt > 0, 5000, 200000);
+			if (ret >= 0)
+				ret = regmap_bulk_read(map, chan->address,
+						       &buf, sizeof(buf));
+			regmap_write(map, STK3310_REG_STATE,
+				     STK3310_STATE_EN_ALS | STK3310_STATE_EN_PS);
+			if (ret < 0) {
+				dev_err(&client->dev, "als fifo read failed\n");
+				mutex_unlock(&data->lock);
+				return ret;
+			}
+			*val = be16_to_cpu(buf);
+			mutex_unlock(&data->lock);
+			return IIO_VAL_INT;
+		}
 		ret = regmap_bulk_read(map, chan->address, &buf, sizeof(buf));
 		if (ret < 0) {
 			dev_err(&client->dev, "register read failed\n");
@@ -635,6 +783,28 @@ static int stk3310_init(struct iio_dev *indio_dev)
 	if (ret < 0)
 		dev_info(&client->dev, "new unknown chip id: 0x%x\n", chipid);
 
+	if (data->chip_info->init_seq) {
+		unsigned int i;
+
+		ret = regmap_write(data->regmap, STK3310_REG_ALSCTRL, 0x00);
+		if (ret < 0)
+			return ret;
+		msleep(15);
+
+		for (i = 0; i < data->chip_info->init_seq_len; i++) {
+			const struct stk3310_reg_init *e =
+				&data->chip_info->init_seq[i];
+
+			if (e->mask == 0xff)
+				ret = regmap_write(data->regmap, e->reg, e->val);
+			else
+				ret = regmap_update_bits(data->regmap, e->reg,
+							 e->mask, e->val);
+			if (ret < 0)
+				return ret;
+		}
+	}
+
 	state = STK3310_STATE_EN_ALS | STK3310_STATE_EN_PS;
 	ret = stk3310_set_state(data, state);
 	if (ret < 0) {
@@ -646,14 +816,16 @@ static int stk3310_init(struct iio_dev *indio_dev)
 	if (ret)
 		return ret;
 
-	/* Enable PS interrupts */
-	ret = regmap_field_write(data->reg_int_ps, STK3310_PSINT_EN);
-	if (ret < 0) {
-		dev_err(&client->dev, "failed to enable interrupts!\n");
-		return ret;
-	}
+	if (!data->chip_info->skip_ps_int) {
+		/* Enable PS interrupts */
+		ret = regmap_field_write(data->reg_int_ps, STK3310_PSINT_EN);
+		if (ret < 0) {
+			dev_err(&client->dev, "failed to enable interrupts!\n");
+			return ret;
+		}
 
-	data->ps_int_enabled = true;
+		data->ps_int_enabled = true;
+	}
 	data->ps_thdh = STK3310_PS_MAX_VAL;
 
 	return 0;
@@ -689,7 +861,9 @@ static int stk3310_regmap_init(struct stk3310_data *data)
 	struct i2c_client *client;
 
 	client = data->client;
-	regmap = devm_regmap_init_i2c(client, &stk3310_regmap_config);
+	regmap = devm_regmap_init_i2c(client,
+				      data->chip_info->regmap_config ?:
+				      &stk3310_regmap_config);
 	if (IS_ERR(regmap)) {
 		dev_err(&client->dev, "regmap initialization failed.\n");
 		return PTR_ERR(regmap);
@@ -769,6 +943,7 @@ static int stk3310_probe(struct i2c_client *client)
 
 	data = iio_priv(indio_dev);
 	data->client = client;
+	data->chip_info = chip_info;
 	i2c_set_clientdata(client, indio_dev);
 
 	device_property_read_u32(&client->dev, "proximity-near-level",
@@ -888,7 +1063,7 @@ static const struct i2c_device_id stk3310_i2c_id[] = {
 	{ .name = "stk3335", .driver_data = (kernel_ulong_t)&stk3310_chip_info },
 	{ .name = "stk3337", .driver_data = (kernel_ulong_t)&stk3337_chip_info },
 	{ .name = "stk36c61", .driver_data = (kernel_ulong_t)&stk36c61_chip_info },
-	{ .name = "stk33f11", .driver_data = (kernel_ulong_t)&stk3310_chip_info },
+	{ .name = "stk33f11", .driver_data = (kernel_ulong_t)&stk33f11_chip_info },
 	{ }
 };
 MODULE_DEVICE_TABLE(i2c, stk3310_i2c_id);
@@ -908,7 +1083,7 @@ static const struct of_device_id stk3310_of_match[] = {
 	{ .compatible = "sensortek,stk3335", .data = &stk3310_chip_info },
 	{ .compatible = "sensortek,stk3337", .data = &stk3337_chip_info },
 	{ .compatible = "sensortek,stk36c61", .data = &stk36c61_chip_info },
-	{ .compatible = "sensortek,stk33f11", .data = &stk3310_chip_info },
+	{ .compatible = "sensortek,stk33f11", .data = &stk33f11_chip_info },
 	{ }
 };
 MODULE_DEVICE_TABLE(of, stk3310_of_match);
