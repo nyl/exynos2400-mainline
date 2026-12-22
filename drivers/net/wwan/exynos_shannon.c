@@ -13,6 +13,7 @@
 #include <linux/if_arp.h>
 #include <linux/io.h>
 #include <linux/jiffies.h>
+#include <linux/ktime.h>
 #include <linux/mailbox_client.h>
 #include <linux/module.h>
 #include <linux/netdevice.h>
@@ -24,16 +25,35 @@
 #include <linux/workqueue.h>
 #include <linux/wwan.h>
 
-/* IPC shared-memory offsets from S24 dtbo_2.dts */
+/* IPC shared-memory offsets from S24 dtbo_2.dts and cpif.ko */
 #define SHM_MAGIC_OFF		0x00
 #define SHM_MAGIC_BOOT		0x424f4f54U	/* "BOOT" */
 #define SHM_MAGIC_IPC		0x0000bdbdU
+
+#define SHM_OFF_CMSG_OFF	0x60
+#define SHM_OFF_SRINFO_OFF	0x64
+#define SHM_OFF_CLK_TABLE_OFF	0x68
+#define SHM_OFF_BUFF_DESC_OFF	0x6c
+#define SHM_OFF_CAP_OFF		0x70
+
+#define SHM_SRINFO_OFF		0xf800
+#define SHM_CLK_TABLE_OFF	0x200
+
+#define SHM_CAP_OFF		0xa0
+#define SHM_AP_CAP0_OFF		(SHM_CAP_OFF + 0x00)
+#define SHM_CP_CAP0_OFF		(SHM_CAP_OFF + 0x04)
+#define SHM_AP_CAP1_OFF		(SHM_CAP_OFF + 0x08)
+#define SHM_CP_CAP1_OFF		(SHM_CAP_OFF + 0x0c)
 
 #define SHM_CMSG_OFF		0xc0
 #define SHM_AP2CP_MSG_OFF	(SHM_CMSG_OFF + 0x00)
 #define SHM_CP2AP_MSG_OFF	(SHM_CMSG_OFF + 0x04)
 #define SHM_AP2CP_STATUS_OFF	(SHM_CMSG_OFF + 0x08)
 #define SHM_CP2AP_STATUS_OFF	(SHM_CMSG_OFF + 0x0c)
+#define SHM_AP2CP_BTL_SIZE_OFF	(SHM_CMSG_OFF + 0x30)
+#define SHM_AP2CP_KTIME_SEC_OFF	(SHM_CMSG_OFF + 0x38)
+#define SHM_AP2CP_KTIME_USEC_OFF (SHM_CMSG_OFF + 0x3c)
+#define SHM_BTL_SIZE		0x10000000U
 
 #define SHM_RAW_TX_HEAD_OFF	0x20
 #define SHM_RAW_TX_TAIL_OFF	0x24
@@ -45,11 +65,28 @@
 #define SHM_RAW_RX_BUF_SIZE	0x200000
 
 #define SHM_SBD_DESC_OFF	0x800
-#define SHM_SBD_DESC_SIZE	0xf000
+#define SHM_SBD_DESC_SIZE	0xf800
+#define SHM_SBD_MAX_CH		32
+#define SHM_SBD_RB_CH_OFF	(SHM_SBD_DESC_OFF + 0x00c)
+#define SHM_SBD_RB_DESC_OFF	(SHM_SBD_DESC_OFF + 0x20c)
+#define SHM_SBD_RPWP_OFF	(SHM_SBD_DESC_OFF + 0x70c)
 #define SHM_SBD_BUF_OFF		0x10000
 #define SHM_SBD_VERSION		1
 
 #define SHM_IPC_LOG_OFF		0x7ff000
+#define SHM_PKTPROC_OFF		0x800000
+#define SHM_PKTPROC_CP_BASE	0x0a90800000ULL
+#define SHM_PKTPROC_DL_DESC_OFF	0x2000
+#define SHM_PKTPROC_DL_BUFF_OFF	0x700000
+#define SHM_DDM_OFF		0xdb00000
+#define SHM_DDM_CP_BASE		0x0a9db00000ULL
+#define SHM_DDM_DESC_OFF	0x100
+#define SHM_DDM_BUFF_OFF	0x8000
+#define SHM_DDM_MAX_PKT		0x8000U
+#define SHM_DDM_NUM_DESC	128
+#define SHM_CP_STATE_OFF	0xdef8000
+#define SHM_CP_STATE_SIZE	0x8000
+#define SHM_BTL_OFF		0xdf00000
 
 /* SHMEM control messages (ap2cp_msg / cp2ap_msg) */
 #define SHM_INT_VALID		0x0080
@@ -62,6 +99,8 @@
 #define SHM_CMD_INIT_START	SHM_INT_CMD(0x01)	/* 0xc1 */
 #define SHM_CMD_INIT_END	SHM_INT_CMD(0x02)	/* 0xc2 */
 #define SHM_CMD_PHONE_START	SHM_INT_CMD(0x08)	/* 0xc8 */
+#define SHM_CMD_CRASH_EXIT	SHM_INT_CMD(0x09)	/* 0xc9 */
+#define SHM_CMD_PIF_INIT_DONE	SHM_INT_CMD(0x0d)	/* 0xcd */
 #define SHM_CMD_REQ_ACTIVE	0x83
 #define SHM_CMD_RES_ACTIVE	0x84
 
@@ -95,32 +134,42 @@ struct shannon_sbd_ch_cfg {
 };
 
 static const struct shannon_sbd_ch_cfg shannon_sbd_channels[] = {
-	{ 0xeb, "umts_ipc0",      16, 4096,  32, 4096 },
-	{ 0xec, "umts_ipc1",      16, 4096,  32, 4096 },
-	{ 0xf5, "umts_rfs0",      16, 2048, 512, 2048 },
-	{ 0x23, "umts_cass",      16, 2048,  16, 2048 },
-	{ 0x01, "umts_csd",       32, 2048,  64, 2048 },
-	{ 0x19, "umts_router",    16, 2048,  16, 2048 },
-	{ 0x1c, "umts_dm0",       16, 2048, 128, 2048 },
-	{ 0xf4, "ipc_loopback0",  16, 2048,  32, 2048 },
-	{ 0x00, "multipdp",      512, 2048, 682, 3072 },
+	{ 0x23, "umts_cass",       16, 2048,   16, 2048 }, /* ID 0 */
+	{ 0xeb, "umts_ipc0",       16, 4096,   32, 4096 }, /* ID 1 */
+	{ 0xec, "umts_ipc1",       16, 4096,   32, 4096 }, /* ID 2 */
+	{ 0xf5, "umts_rfs0",       16, 2048,  512, 2048 }, /* ID 3 */
+	{ 0x01, "umts_csd",        32, 2048,   64, 2048 }, /* ID 4 */
+	{ 0x19, "umts_router",     16, 2048,   16, 2048 }, /* ID 5 */
+	{ 0x1c, "umts_dm0",        16, 2048,  128, 2048 }, /* ID 6 */
+	{ 0xf4, "ipc_loopback0",   16, 2048,   32, 2048 }, /* ID 7 */
+	{ 0x00, "multipdp_hiprio", 256, 2048, 1024, 2048 }, /* ID 8 */
+	{ 0x00, "multipdp",        512, 2048,  682, 3072 }, /* ID 9 */
 };
 
-/* Global SBD descriptor at ipc_mem + 0x800 */
+/* Global SBD descriptor at ipc_mem + 0x800 (12 bytes) */
 struct sbd_global_desc {
 	__le32 version;
 	__le32 num_channels;
 	__le32 rpwp_array_off;
 } __packed;
 
-/* Per-channel SBD ring buffer descriptors (UL + DL) */
+/* Per-channel direction entry at ipc_mem + 0x80c: [32][2] (8 bytes each) */
+struct sbd_rb_ch {
+	__le32 rb_desc_off;
+	__le32 buff_pos_array_off;
+} __packed;
+
+/* Per-channel SBD ring buffer descriptor at ipc_mem + 0xa0c: [32][2] (20 bytes each) */
 struct sbd_rb_desc {
 	__le16 ch;
-	__le16 num_buffers;
-	__le16 buf_size;
 	__le16 reserved;
-	__le32 buf_pos_off;
-	__le32 buf_len_off;
+	__le16 dir;
+	__le16 signaling;
+	__le32 sig_mask;
+	__le16 len;
+	__le16 id;
+	__le16 buff_size;
+	__le16 payload_offset;
 } __packed;
 
 struct exynos_shannon_port {
@@ -147,13 +196,18 @@ struct exynos_shannon {
 	struct work_struct rx_work;
 	u32 last_cp2ap_msg;
 	u32 rx_irqs;
+	u32 rx_frames;
 	bool udl_done;
 	bool sbd_ready;
+	bool ipc_active;
+	bool init_end_sent;
 
 	/* Computed SBD descriptor offsets relative to ipc_mem */
 	u32 rpwp_off;
-	u32 sbd_ul_buf_off[ARRAY_SIZE(shannon_sbd_channels)];
-	u32 sbd_dl_buf_off[ARRAY_SIZE(shannon_sbd_channels)];
+	u32 sbd_ul_pos_off[ARRAY_SIZE(shannon_sbd_channels)];
+	u32 sbd_ul_len_off[ARRAY_SIZE(shannon_sbd_channels)];
+	u32 sbd_dl_pos_off[ARRAY_SIZE(shannon_sbd_channels)];
+	u32 sbd_dl_len_off[ARRAY_SIZE(shannon_sbd_channels)];
 
 	struct exynos_shannon_port ports[3];
 	struct net_device *ndev;
@@ -164,6 +218,130 @@ struct exynos_shannon_ndev_priv {
 	struct exynos_shannon *sh;
 	u32 link_id;
 };
+
+static void exynos_shannon_dump_ascii_runs(struct exynos_shannon *sh,
+					   const char *label, size_t off,
+					   size_t len, unsigned int min_len,
+					   unsigned int max_hits)
+{
+	unsigned int hits = 0;
+	size_t i = 0;
+
+	while (i < len && hits < max_hits) {
+		char buf[128];
+		size_t n = 0;
+
+		while (i < len) {
+			u8 c = readb(sh->ipc + off + i);
+
+			if (c >= 0x20 && c <= 0x7e)
+				break;
+			i++;
+		}
+		while (i < len && n < sizeof(buf) - 1) {
+			u8 c = readb(sh->ipc + off + i);
+
+			if (c < 0x20 || c > 0x7e)
+				break;
+			buf[n++] = c;
+			i++;
+		}
+		if (n >= min_len) {
+			buf[n] = '\0';
+			dev_info(sh->dev, "[%s]+0x%zx: %s\n", label, i - n, buf);
+			hits++;
+		}
+	}
+	if (!hits)
+		dev_info(sh->dev, "[%s]: <no ASCII runs >= %u>\n", label, min_len);
+}
+
+static void exynos_shannon_dump_crash_info(struct exynos_shannon *sh,
+					   const char *tag)
+{
+	const unsigned int nch = ARRAY_SIZE(shannon_sbd_channels);
+	u16 *rpwp = sh->ipc + SHM_SBD_RPWP_OFF;
+	char sr_buf[513];
+	bool sr_nonzero = false;
+	unsigned int i, j;
+
+	dev_info(sh->dev, "[%s] IPC[0x00..0xfc]:\n", tag);
+	for (i = 0; i < 0x100; i += 32) {
+		dev_info(sh->dev,
+			 "[%s]   0x%02x: %08x %08x %08x %08x %08x %08x %08x %08x\n",
+			 tag, i,
+			 readl(sh->ipc + i + 0x00), readl(sh->ipc + i + 0x04),
+			 readl(sh->ipc + i + 0x08), readl(sh->ipc + i + 0x0c),
+			 readl(sh->ipc + i + 0x10), readl(sh->ipc + i + 0x14),
+			 readl(sh->ipc + i + 0x18), readl(sh->ipc + i + 0x1c));
+	}
+
+	if (sh->ipc_size >= SHM_PKTPROC_OFF + 0x1000) {
+		dev_info(sh->dev,
+			 "[%s] PKTPROC[0x00..0x1c]: %08x %08x %08x %08x %08x %08x %08x %08x\n",
+			 tag,
+			 readl(sh->ipc + SHM_PKTPROC_OFF + 0x00),
+			 readl(sh->ipc + SHM_PKTPROC_OFF + 0x04),
+			 readl(sh->ipc + SHM_PKTPROC_OFF + 0x08),
+			 readl(sh->ipc + SHM_PKTPROC_OFF + 0x0c),
+			 readl(sh->ipc + SHM_PKTPROC_OFF + 0x10),
+			 readl(sh->ipc + SHM_PKTPROC_OFF + 0x14),
+			 readl(sh->ipc + SHM_PKTPROC_OFF + 0x18),
+			 readl(sh->ipc + SHM_PKTPROC_OFF + 0x1c));
+	}
+
+	dev_info(sh->dev, "[%s] RPWP @0x%x (UL_RP/UL_WP/DL_RP/DL_WP):\n",
+		 tag, SHM_SBD_RPWP_OFF);
+	for (i = 0; i < nch; i++) {
+		u16 ur = READ_ONCE(rpwp[i]);
+		u16 uw = READ_ONCE(rpwp[nch + i]);
+		u16 dr = READ_ONCE(rpwp[2 * nch + i]);
+		u16 dw = READ_ONCE(rpwp[3 * nch + i]);
+
+		if (ur || uw || dr || dw)
+			dev_info(sh->dev, "[%s]   ch=0x%02x (%s): ul=%u/%u dl=%u/%u\n",
+				 tag, shannon_sbd_channels[i].ch,
+				 shannon_sbd_channels[i].name, ur, uw, dr, dw);
+	}
+
+	for (j = 0; j < 512; j++) {
+		u8 c = readb(sh->ipc + SHM_SRINFO_OFF + j);
+
+		if (c)
+			sr_nonzero = true;
+		sr_buf[j] = (c >= 0x20 && c <= 0x7e) ? c : '.';
+	}
+	sr_buf[512] = '\0';
+	if (sr_nonzero)
+		dev_err(sh->dev, "[%s] srinfo: %s\n", tag, sr_buf);
+	else
+		dev_err(sh->dev, "[%s] srinfo: <all zero>\n", tag);
+
+	if (sh->ipc_size >= SHM_CP_STATE_OFF + 0x1000) {
+		u8 head[64];
+
+		for (j = 0; j < sizeof(head); j++)
+			head[j] = readb(sh->ipc + SHM_CP_STATE_OFF + j);
+		dev_info(sh->dev, "[%s] CP_STATE[0..63]: %*ph\n",
+			 tag, (int)sizeof(head), head);
+		exynos_shannon_dump_ascii_runs(sh, "CP_STATE",
+					       SHM_CP_STATE_OFF,
+					       SHM_CP_STATE_SIZE, 8, 10);
+	}
+
+	if (sh->ipc_size >= SHM_BTL_OFF + 0x2000) {
+		u8 head[64];
+
+		for (j = 0; j < sizeof(head); j++)
+			head[j] = readb(sh->ipc + SHM_BTL_OFF + j);
+		dev_info(sh->dev, "[%s] BTL[0..63]: %*ph\n",
+			 tag, (int)sizeof(head), head);
+		exynos_shannon_dump_ascii_runs(sh, "BTL", SHM_BTL_OFF,
+					       min_t(size_t, 0x10000,
+						     sh->ipc_size - SHM_BTL_OFF),
+					       12, 10);
+	}
+}
 
 static void exynos_shannon_dump_state(struct exynos_shannon *sh, const char *tag)
 {
@@ -277,56 +455,189 @@ static int exynos_shannon_udl_step(struct exynos_shannon *sh,
 	return rem ? -EPROTO : -ETIMEDOUT;
 }
 
-static void exynos_shannon_init_sbd(struct exynos_shannon *sh)
+static void exynos_shannon_init_direct_dm(struct exynos_shannon *sh)
+{
+	void *ddm;
+	unsigned int i;
+
+	if (sh->ipc_size <
+	    SHM_DDM_OFF + SHM_DDM_BUFF_OFF + (SHM_DDM_NUM_DESC * SHM_DDM_MAX_PKT))
+		return;
+
+	ddm = sh->ipc + SHM_DDM_OFF;
+	memset_io(ddm, 0, SHM_DDM_BUFF_OFF);
+	/* Minimal direct_dm v2 info + descriptor ring matching direct_dm.ko. */
+	writeq(((u64)SHM_DDM_MAX_PKT << 8) | 2ULL, ddm + 0x00);
+	writeq((SHM_DDM_CP_BASE + SHM_DDM_DESC_OFF) & 0xffffffffffULL,
+	       ddm + 0x08);
+	writeq((SHM_DDM_CP_BASE + SHM_DDM_BUFF_OFF) & 0xffffffffffULL,
+	       ddm + 0x10);
+
+	for (i = 0; i < SHM_DDM_NUM_DESC; i++) {
+		u8 *d = ddm + SHM_DDM_DESC_OFF + (i * 16);
+		u64 addr = (SHM_DDM_CP_BASE + SHM_DDM_BUFF_OFF +
+			    ((u64)i * SHM_DDM_MAX_PKT)) & 0xffffffffffULL;
+
+		writeq(addr, d);
+		writeb((i == SHM_DDM_NUM_DESC - 1) ? 0x18 : 0x10, d + 11);
+	}
+	wmb();
+}
+
+static void exynos_shannon_init_pktproc_dl(struct exynos_shannon *sh)
+{
+	void *pp;
+
+	if (sh->ipc_size < SHM_PKTPROC_OFF + 0x1000)
+		return;
+
+	pp = sh->ipc + SHM_PKTPROC_OFF;
+	memset_io(pp, 0, 0x1000);
+	/* Minimal pktproc_info_v2 matching cpif.ko pktproc_create()/pktproc_init(). */
+	writel((0x800U << 8) | 1U, pp + 0x00);
+	writel((u32)((SHM_PKTPROC_CP_BASE + SHM_PKTPROC_DL_DESC_OFF) >> 4),
+	       pp + 0x04);
+	writel(1024, pp + 0x08);
+	writel((u32)((SHM_PKTPROC_CP_BASE + SHM_PKTPROC_DL_BUFF_OFF) >> 4),
+	       pp + 0x0c);
+	writel(0, pp + 0x10);
+	writel(0, pp + 0x14);
+	wmb();
+}
+
+static void exynos_shannon_write_clk_table(struct exynos_shannon *sh)
+{
+	void *tbl = sh->ipc + SHM_CLK_TABLE_OFF;
+
+	/* Minimal CT1 header matching cpif.ko write_clk_table_to_shmem(). */
+	writel(0x00315443, tbl + 0x00); /* "CT1\0" */
+	writel(5,          tbl + 0x04); /* num_tables */
+	writel(0x0046494d, tbl + 0x08); /* "MIF\0" */
+	writel(0,          tbl + 0x0c);
+	writel(0x435f5043, tbl + 0x10); /* "CP_C" */
+	writel(0,          tbl + 0x14);
+	writel(0x00005043, tbl + 0x18); /* "CP\0\0" */
+	writel(0,          tbl + 0x1c);
+	writel(0x455f5043, tbl + 0x20); /* "CP_E" */
+	writel(0,          tbl + 0x24);
+	writel(0x4d5f5043, tbl + 0x28); /* "CP_M" */
+	writel(0,          tbl + 0x2c);
+}
+
+static void exynos_shannon_init_info(struct exynos_shannon *sh)
+{
+	struct timespec64 ts;
+
+	ktime_get_real_ts64(&ts);
+	writel(SHM_CMSG_OFF, sh->ipc + SHM_OFF_CMSG_OFF);
+	writel(SHM_SRINFO_OFF, sh->ipc + SHM_OFF_SRINFO_OFF);
+	writel(SHM_CLK_TABLE_OFF, sh->ipc + SHM_OFF_CLK_TABLE_OFF);
+	writel(SHM_SBD_DESC_OFF, sh->ipc + SHM_OFF_BUFF_DESC_OFF);
+	writel(SHM_CAP_OFF, sh->ipc + SHM_OFF_CAP_OFF);
+	writel(SHM_BTL_SIZE, sh->ipc + SHM_AP2CP_BTL_SIZE_OFF);
+	writel((u32)ts.tv_sec, sh->ipc + SHM_AP2CP_KTIME_SEC_OFF);
+	writel((u32)(ts.tv_nsec / NSEC_PER_USEC), sh->ipc + SHM_AP2CP_KTIME_USEC_OFF);
+	wmb();
+}
+
+static int exynos_shannon_init_sbd(struct exynos_shannon *sh)
 {
 	const unsigned int nch = ARRAY_SIZE(shannon_sbd_channels);
 	struct sbd_global_desc *gdesc = sh->ipc + SHM_SBD_DESC_OFF;
-	struct sbd_rb_desc *rdesc;
-	u32 cur_desc_off, cur_buf_off;
-	unsigned int i;
+	struct sbd_rb_ch *rb_ch = sh->ipc + SHM_SBD_RB_CH_OFF;
+	struct sbd_rb_desc *rb_desc = sh->ipc + SHM_SBD_RB_DESC_OFF;
+	u32 cur_meta_off, cur_buf_off;
+	unsigned int i, dir, k;
+
+	if (nch > SHM_SBD_MAX_CH)
+		return -EINVAL;
 
 	memset_io(sh->ipc + SHM_SBD_DESC_OFF, 0, SHM_SBD_DESC_SIZE);
 
 	/*
-	 * Layout at ipc_mem + 0x800:
-	 *   global desc (12 bytes)
-	 *   u16 rpwp[4][nch] (UL_RP, UL_WP, DL_RP, DL_WP)
-	 *   sbd_rb_desc ul[nch], dl[nch]
+	 * Exact cpif.ko layout at ipc_mem + 0x800:
+	 *   +0x000: sbd_global_desc (12 bytes)
+	 *   +0x00c: sbd_rb_ch[32][2] (512 bytes)
+	 *   +0x20c: sbd_rb_desc[32][2] (1280 bytes, 20 bytes each)
+	 *   +0x70c: u16 rpwp[4][nch] (UL_RP, UL_WP, DL_RP, DL_WP)
+	 *   then per-channel buff_pos[num] and buff_len[num] u32 arrays
 	 *   per-channel buffer pool starting at ipc_mem + 0x10000
 	 */
-	sh->rpwp_off = SHM_SBD_DESC_OFF + sizeof(*gdesc);
-	cur_desc_off = sh->rpwp_off + (4 * nch * sizeof(u16));
+	sh->rpwp_off = SHM_SBD_RPWP_OFF;
+	cur_meta_off = sh->rpwp_off + (4 * nch * sizeof(u16));
 	cur_buf_off = SHM_SBD_BUF_OFF;
 
 	gdesc->version = cpu_to_le32(SHM_SBD_VERSION);
 	gdesc->num_channels = cpu_to_le32(nch);
 	gdesc->rpwp_array_off = cpu_to_le32(sh->rpwp_off);
 
-	rdesc = sh->ipc + cur_desc_off;
 	for (i = 0; i < nch; i++) {
 		const struct shannon_sbd_ch_cfg *cfg = &shannon_sbd_channels[i];
-		u32 ul_bytes = cfg->ul_num * cfg->ul_sz;
-		u32 dl_bytes = cfg->dl_num * cfg->dl_sz;
+		u16 desc_ch = cfg->ch ? cfg->ch : SIPC5_CH_RMNET0;
 
-		sh->sbd_ul_buf_off[i] = cur_buf_off;
-		rdesc[i].ch = cpu_to_le16(cfg->ch);
-		rdesc[i].num_buffers = cpu_to_le16(cfg->ul_num);
-		rdesc[i].buf_size = cpu_to_le16(cfg->ul_sz);
-		rdesc[i].buf_pos_off = cpu_to_le32(cur_buf_off);
-		cur_buf_off += ul_bytes;
+		for (dir = 0; dir < 2; dir++) {
+			u16 num = dir ? cfg->dl_num : cfg->ul_num;
+			u16 sz = dir ? cfg->dl_sz : cfg->ul_sz;
+			u32 pos_off = cur_meta_off;
+			u32 len_off = pos_off + (num * sizeof(u32));
+			u32 next_meta = len_off + (num * sizeof(u32));
+			u32 next_buf = cur_buf_off + ((u32)num * sz);
+			u32 rbd_idx = (i * 2) + dir;
+			u32 rbd_off = SHM_SBD_RB_DESC_OFF + (rbd_idx * sizeof(*rb_desc));
+			__le32 *pos_arr, *len_arr;
 
-		sh->sbd_dl_buf_off[i] = cur_buf_off;
-		rdesc[nch + i].ch = cpu_to_le16(cfg->ch);
-		rdesc[nch + i].num_buffers = cpu_to_le16(cfg->dl_num);
-		rdesc[nch + i].buf_size = cpu_to_le16(cfg->dl_sz);
-		rdesc[nch + i].buf_pos_off = cpu_to_le32(cur_buf_off);
-		cur_buf_off += dl_bytes;
+			if (next_meta > SHM_SBD_BUF_OFF) {
+				dev_err(sh->dev,
+					"SBD metadata overflow at ch=0x%x dir=%u (0x%x > 0x%x)\n",
+					cfg->ch, dir, next_meta, SHM_SBD_BUF_OFF);
+				return -ENOMEM;
+			}
+			if (next_buf > SHM_IPC_LOG_OFF) {
+				dev_err(sh->dev,
+					"SBD buffer pool overflow at ch=0x%x dir=%u (0x%x > 0x%x)\n",
+					cfg->ch, dir, next_buf, SHM_IPC_LOG_OFF);
+				return -ENOMEM;
+			}
+
+			rb_ch[rbd_idx].rb_desc_off = cpu_to_le32(rbd_off);
+			rb_ch[rbd_idx].buff_pos_array_off = cpu_to_le32(pos_off);
+
+			rb_desc[rbd_idx].ch = cpu_to_le16(desc_ch);
+			rb_desc[rbd_idx].reserved = 0;
+			rb_desc[rbd_idx].dir = cpu_to_le16(dir);
+			rb_desc[rbd_idx].signaling = cpu_to_le16(1);
+			rb_desc[rbd_idx].sig_mask = cpu_to_le32(SHM_INT_NON_CMD(SHM_INT_SEND_F));
+			rb_desc[rbd_idx].len = cpu_to_le16(num);
+			rb_desc[rbd_idx].id = cpu_to_le16(i);
+			rb_desc[rbd_idx].buff_size = cpu_to_le16(sz);
+			rb_desc[rbd_idx].payload_offset = 0;
+
+			pos_arr = sh->ipc + pos_off;
+			len_arr = sh->ipc + len_off;
+			for (k = 0; k < num; k++) {
+				pos_arr[k] = cpu_to_le32(cur_buf_off + (k * sz));
+				len_arr[k] = 0;
+			}
+
+			if (dir == 0) {
+				sh->sbd_ul_pos_off[i] = pos_off;
+				sh->sbd_ul_len_off[i] = len_off;
+			} else {
+				sh->sbd_dl_pos_off[i] = pos_off;
+				sh->sbd_dl_len_off[i] = len_off;
+			}
+
+			cur_meta_off = next_meta;
+			cur_buf_off = next_buf;
+		}
 	}
 
 	wmb();
 	dev_info(sh->dev,
-		 "SBD initialized: %u channels, rpwp=0x%x, pool=0x%x..0x%x\n",
-		 nch, sh->rpwp_off, SHM_SBD_BUF_OFF, cur_buf_off);
+		 "SBD initialized: %u channels, rpwp=0x%x, meta=0x%x..0x%x, pool=0x%x..0x%x\n",
+		 nch, sh->rpwp_off, sh->rpwp_off + (4 * nch * (u32)sizeof(u16)),
+		 cur_meta_off, SHM_SBD_BUF_OFF, cur_buf_off);
+	return 0;
 }
 
 static int exynos_shannon_sbd_ch_idx(u8 ch)
@@ -347,37 +658,40 @@ static int exynos_shannon_sbd_tx(struct exynos_shannon *sh, u8 ch,
 	u16 *rpwp = sh->ipc + sh->rpwp_off;
 	const unsigned int nch = ARRAY_SIZE(shannon_sbd_channels);
 	int idx = exynos_shannon_sbd_ch_idx(ch);
+	u32 buf_off, desc_len;
 	u16 rp, wp, next;
-	u8 *slot;
 
-	if (idx < 0 || !sh->sbd_ready || !sh->rpwp_off || !sh->sbd_ul_buf_off[idx])
+	if (idx < 0 || !sh->sbd_ready || !sh->rpwp_off ||
+	    !sh->sbd_ul_pos_off[idx] || !sh->sbd_ul_len_off[idx])
 		return -ENODEV;
 
 	cfg = &shannon_sbd_channels[idx];
-	if (len + SIPC5_HDR_LEN > cfg->ul_sz)
+	if (len > cfg->ul_sz)
 		return -EMSGSIZE;
 
 	rp = READ_ONCE(rpwp[idx]);
 	wp = READ_ONCE(rpwp[nch + idx]);
+	if (rp >= cfg->ul_num || wp >= cfg->ul_num)
+		return -EIO;
+
 	next = (wp + 1) % cfg->ul_num;
 	if (next == rp)
 		return -EBUSY;
 
-	slot = sh->ipc + sh->sbd_ul_buf_off[idx] + (wp * cfg->ul_sz);
-	/* Minimal SIPC5 header: start flag, channel, ctrl, total length */
-	slot[0] = SIPC5_START_FLAG;
-	slot[1] = ch;
-	slot[2] = 0;
-	put_unaligned_le16(len + SIPC5_HDR_LEN, &slot[3]);
-	put_unaligned_le16(0, &slot[5]);
-	memcpy(slot + SIPC5_HDR_LEN, data, len);
+	buf_off = readl(sh->ipc + sh->sbd_ul_pos_off[idx] + (wp * sizeof(u32)));
+	if (buf_off + len > sh->ipc_size)
+		return -EFAULT;
+
+	memcpy(sh->ipc + buf_off, data, len);
+	desc_len = (u32)len;
+	if (ch == SIPC5_CH_MULTIPDP)
+		desc_len |= (SIPC5_CH_RMNET0 << 16);
+	writel(desc_len, sh->ipc + sh->sbd_ul_len_off[idx] + (wp * sizeof(u32)));
 
 	wmb();
 	WRITE_ONCE(rpwp[nch + idx], next);
-	if (ch == SIPC5_CH_IPC0 || ch == SIPC5_CH_IPC1 || ch == 0xf4)
-		exynos_shannon_ring_cp(sh, SHM_INT_NON_CMD(SHM_INT_SEND_F));
-	else
-		exynos_shannon_ring_cp(sh, SHM_INT_NON_CMD(SHM_INT_SEND_R));
+	wmb();
+	exynos_shannon_ring_cp(sh, SHM_INT_NON_CMD(SHM_INT_SEND_F));
 	return 0;
 }
 
@@ -394,39 +708,61 @@ static void exynos_shannon_rx_drain(struct exynos_shannon *sh)
 		const struct shannon_sbd_ch_cfg *cfg = &shannon_sbd_channels[i];
 		u16 rp, wp;
 
-		if (!sh->sbd_dl_buf_off[i])
+		if (!sh->sbd_dl_pos_off[i] || !sh->sbd_dl_len_off[i])
 			continue;
 		rp = READ_ONCE(rpwp[2 * nch + i]);
 		wp = READ_ONCE(rpwp[3 * nch + i]);
 
 		while (rp != wp && rp < cfg->dl_num) {
-			u8 *slot = sh->ipc + sh->sbd_dl_buf_off[i] + (rp * cfg->dl_sz);
-			u16 frame_len = get_unaligned_le16(&slot[3]);
+			u32 raw_len = readl(sh->ipc + sh->sbd_dl_len_off[i] +
+					    (rp * sizeof(u32)));
+			u32 len = raw_len & 0xffff;
+			u32 buf_off = readl(sh->ipc + sh->sbd_dl_pos_off[i] +
+					    (rp * sizeof(u32)));
 			struct sk_buff *skb;
 
-			if (slot[0] == SIPC5_START_FLAG &&
-			    frame_len > SIPC5_HDR_LEN &&
-			    frame_len <= cfg->dl_sz) {
-				size_t pay_len = frame_len - SIPC5_HDR_LEN;
+			if (len > 0 && len <= cfg->dl_sz &&
+			    buf_off + len <= sh->ipc_size) {
+				const u8 *frame = sh->ipc + buf_off;
 
-				for (p = 0; p < ARRAY_SIZE(sh->ports); p++) {
-					if (sh->ports[p].ch == cfg->ch &&
-					    sh->ports[p].open &&
-					    sh->ports[p].wport) {
-						skb = alloc_skb(pay_len, GFP_ATOMIC);
+				if (sh->rx_frames < 16) {
+					sh->rx_frames++;
+					dev_info(sh->dev,
+						 "SBD RX #%u ch=0x%02x (%s) len=%u raw_len=0x%08x data=%*ph\n",
+						 sh->rx_frames, cfg->ch, cfg->name,
+						 len, raw_len, min_t(int, len, 16), frame);
+				}
+
+				if (cfg->ch == SIPC5_CH_MULTIPDP) {
+					if (sh->ndev && netif_running(sh->ndev)) {
+						skb = netdev_alloc_skb(sh->ndev, len);
 						if (skb) {
-							skb_put_data(skb,
-								     slot + SIPC5_HDR_LEN,
-								     pay_len);
-							wwan_port_rx(sh->ports[p].wport, skb);
+							skb_put_data(skb, frame, len);
+							skb->protocol = htons(ETH_P_IP);
+							sh->ndev->stats.rx_packets++;
+							sh->ndev->stats.rx_bytes += len;
+							netif_rx(skb);
 						}
-						break;
+					}
+				} else {
+					for (p = 0; p < ARRAY_SIZE(sh->ports); p++) {
+						if (sh->ports[p].ch == cfg->ch &&
+						    sh->ports[p].open &&
+						    sh->ports[p].wport) {
+							skb = alloc_skb(len, GFP_ATOMIC);
+							if (skb) {
+								skb_put_data(skb, frame, len);
+								wwan_port_rx(sh->ports[p].wport, skb);
+							}
+							break;
+						}
 					}
 				}
 			}
 
 			rp = (rp + 1) % cfg->dl_num;
 			WRITE_ONCE(rpwp[2 * nch + i], rp);
+			wmb();
 		}
 	}
 }
@@ -441,10 +777,38 @@ static void exynos_shannon_rx_work(struct work_struct *work)
 	dev_info_ratelimited(sh->dev, "CP2AP msg=0x%x status=0x%x irqs=%u\n",
 			     msg, st, sh->rx_irqs);
 
-	if (msg == SHM_CMD_INIT_START || msg == SHM_CMD_PHONE_START)
-		exynos_shannon_ring_cp(sh, SHM_CMD_INIT_END);
-	else if (msg == SHM_CMD_REQ_ACTIVE)
+	if (msg == SHM_CMD_INIT_START) {
+		exynos_shannon_init_info(sh);
+		exynos_shannon_init_pktproc_dl(sh);
+		exynos_shannon_init_direct_dm(sh);
+		writel(0, sh->ipc + SHM_AP_CAP0_OFF);
+		writel(0, sh->ipc + SHM_AP_CAP1_OFF);
+		if (!exynos_shannon_init_sbd(sh)) {
+			wmb();
+			exynos_shannon_ring_cp(sh, SHM_CMD_PIF_INIT_DONE);
+			dev_info(sh->dev,
+				 "INIT_START (0xc1) -> PIF_INIT_DONE (0xcd) (ap_cap=0x0/0x0)\n");
+		}
+	} else if (msg == SHM_CMD_PHONE_START) {
+		u32 cp_cap0 = readl(sh->ipc + SHM_CP_CAP0_OFF);
+		u32 cp_cap1 = readl(sh->ipc + SHM_CP_CAP1_OFF);
+
+		/* Reset legacy FMT/RAW/QOS ring indices and publish CT1 clk_table. */
+		if (!sh->ipc_active) {
+			memset_io(sh->ipc + 0x10, 0, 0x30);
+			exynos_shannon_write_clk_table(sh);
+			wmb();
+			sh->ipc_active = true;
+			dev_info(sh->dev,
+				 "PHONE_START <- CP (cp_cap=0x%08x/0x%08x); holding INIT_END (0xc2) until port open\n",
+				 cp_cap0, cp_cap1);
+		}
+	} else if (msg == SHM_CMD_CRASH_EXIT) {
+		exynos_shannon_dump_state(sh, "cp-crash");
+		exynos_shannon_dump_crash_info(sh, "cp-crash");
+	} else if (msg == SHM_CMD_REQ_ACTIVE) {
 		exynos_shannon_ring_cp(sh, SHM_CMD_RES_ACTIVE);
+	}
 
 	exynos_shannon_rx_drain(sh);
 }
@@ -465,6 +829,12 @@ static int exynos_shannon_port_start(struct wwan_port *wport)
 	struct exynos_shannon_port *p = wwan_port_get_drvdata(wport);
 
 	p->open = true;
+	if (p->sh->ipc_active && !p->sh->init_end_sent) {
+		p->sh->init_end_sent = true;
+		dev_info(p->sh->dev, "port ch=0x%02x opened -> INIT_END (0xc2)\n",
+			 p->ch);
+		exynos_shannon_ring_cp(p->sh, SHM_CMD_INIT_END);
+	}
 	return 0;
 }
 
@@ -608,19 +978,28 @@ static int exynos_shannon_probe(struct auxiliary_device *adev,
 	exynos_shannon_dump_state(sh, "probe");
 
 	if (readl(sh->ipc + SHM_MAGIC_OFF) == SHM_MAGIC_IPC) {
-		struct sbd_global_desc *gdesc = sh->ipc + SHM_SBD_DESC_OFF;
+		u32 cp_msg = readl(sh->ipc + SHM_CP2AP_MSG_OFF);
 
+		exynos_shannon_dump_crash_info(sh, "reattach-pre");
 		sh->udl_done = true;
-		sh->sbd_ready = true;
-		sh->rpwp_off = le32_to_cpu(gdesc->rpwp_array_off);
-		dev_info(dev,
-			 "reattaching to running MAIN CP: sbd ver=%u nch=%u rpwp=0x%x\n",
-			 le32_to_cpu(gdesc->version),
-			 le32_to_cpu(gdesc->num_channels),
-			 sh->rpwp_off);
+		if (cp_msg == SHM_CMD_CRASH_EXIT) {
+			sh->sbd_ready = false;
+			dev_warn(dev,
+				 "CP is in CRASH_EXIT (0xc9); preserving SBD/srinfo untouched\n");
+		} else {
+			exynos_shannon_init_info(sh);
+			writel(0, sh->ipc + SHM_AP_CAP0_OFF);
+			writel(0, sh->ipc + SHM_AP_CAP1_OFF);
+			ret = exynos_shannon_init_sbd(sh);
+			sh->sbd_ready = !ret;
+			dev_info(dev,
+				 "reattaching to running MAIN CP: sbd_ready=%d rpwp=0x%x\n",
+				 sh->sbd_ready, sh->rpwp_off);
+		}
 		exynos_shannon_dump_state(sh, "reattach");
 	} else {
-		/* Ensure AP status and bootloader RAW rings are ready before UDL. */
+		/* Ensure info region, AP status, and bootloader RAW rings are ready before UDL. */
+		exynos_shannon_init_info(sh);
 		writel(SHM_MAGIC_BOOT, sh->ipc + SHM_MAGIC_OFF);
 		writel(0, sh->ipc + SHM_RAW_TX_HEAD_OFF);
 		writel(0, sh->ipc + SHM_RAW_TX_TAIL_OFF);
@@ -645,11 +1024,12 @@ static int exynos_shannon_probe(struct auxiliary_device *adev,
 
 		exynos_shannon_dump_state(sh, "post-udl");
 
-		/* Initialize SBD descriptor table and switch IPC magic to 0xbdbd. */
-		exynos_shannon_init_sbd(sh);
+		/* Initialize PKTPROC_DL header, SBD descriptor table, and IPC magic. */
+		exynos_shannon_init_pktproc_dl(sh);
+		ret = exynos_shannon_init_sbd(sh);
 		writel(SHM_MAGIC_IPC, sh->ipc + SHM_MAGIC_OFF);
-		sh->sbd_ready = true;
-		exynos_shannon_ring_cp(sh, SHM_CMD_INIT_END);
+		sh->sbd_ready = !ret;
+		wmb();
 		msleep(200);
 		exynos_shannon_dump_state(sh, "post-sbd");
 	}

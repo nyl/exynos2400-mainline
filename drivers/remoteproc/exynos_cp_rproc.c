@@ -85,7 +85,10 @@ struct exynos_cp_rproc {
 	u32 main_size;
 	u32 vss_off;
 	u32 vss_size;
+	u32 nv_off;
+	u32 nv_size;
 	int reset_req_irq;
+	bool reset_req_irq_disabled;
 };
 
 static unsigned long exynos_cp_smc(u64 a0, u64 a1, u64 a2, u64 a3, u64 a4)
@@ -204,7 +207,11 @@ static irqreturn_t exynos_cp_reset_req_irq(int irq, void *data)
 {
 	struct exynos_cp_rproc *cp = data;
 
-	dev_warn(cp->dev, "CP RESET_REQ interrupt received\n");
+	disable_irq_nosync(irq);
+	cp->reset_req_irq_disabled = true;
+	dev_warn(cp->dev,
+		 "CP RESET_REQ interrupt received (disabling IRQ %d until next boot)\n",
+		 irq);
 	return IRQ_HANDLED;
 }
 
@@ -223,6 +230,8 @@ static int exynos_cp_parse_fw(struct rproc *rproc, const struct firmware *fw)
 	cp->main_size = 0;
 	cp->vss_off = 0;
 	cp->vss_size = 0;
+	cp->nv_off = 0;
+	cp->nv_size = 0;
 
 	for (i = 0; i < EXYNOS_CP_MAX_TOC_ENTRIES; i++) {
 		u32 off = le32_to_cpu(toc[i].bin_off);
@@ -246,8 +255,15 @@ static int exynos_cp_parse_fw(struct rproc *rproc, const struct firmware *fw)
 			cp->vss_size = size;
 		}
 
-		if (!strcmp(toc[i].name, "NV") ||
-		    !strcmp(toc[i].name, "OFFSET"))
+		if (!strcmp(toc[i].name, "NV")) {
+			if (load >= EXYNOS_CP_LOAD_BASE &&
+			    (load - EXYNOS_CP_LOAD_BASE) + size <= cp->cp_size) {
+				cp->nv_off = load - EXYNOS_CP_LOAD_BASE;
+				cp->nv_size = size;
+			}
+			continue;
+		}
+		if (!strcmp(toc[i].name, "OFFSET"))
 			continue;
 
 		if (off + size > fw->size || load < EXYNOS_CP_LOAD_BASE ||
@@ -297,6 +313,28 @@ static int exynos_cp_load(struct rproc *rproc, const struct firmware *fw)
 
 		memcpy(cp->cp_mem + (load - EXYNOS_CP_LOAD_BASE),
 		       fw->data + off, size);
+	}
+
+	if (cp->nv_size) {
+		const struct firmware *nv_fw;
+		int ret;
+
+		ret = firmware_request_nowarn(&nv_fw,
+					      "samsung/exynos2400/e1s/nv_data.bin",
+					      cp->dev);
+		if (!ret) {
+			size_t copy_len = min_t(size_t, nv_fw->size, cp->nv_size);
+
+			memcpy(cp->cp_mem + cp->nv_off, nv_fw->data, copy_len);
+			dev_info(cp->dev,
+				 "loaded NV (%zu bytes) into cp_rmem+0x%x\n",
+				 copy_len, cp->nv_off);
+			release_firmware(nv_fw);
+		} else {
+			dev_warn(cp->dev,
+				 "NV image not found (%d); CP may abort if NV is empty\n",
+				 ret);
+		}
 	}
 
 	/* Ensure all firmware bytes reach DRAM before EL3 checks signatures. */
@@ -430,6 +468,11 @@ static int exynos_cp_start(struct rproc *rproc)
 	struct exynos_cp_rproc *cp = rproc->priv;
 	unsigned long ret;
 	int i;
+
+	if (cp->reset_req_irq_disabled) {
+		cp->reset_req_irq_disabled = false;
+		enable_irq(cp->reset_req_irq);
+	}
 
 	ret = exynos_cp_smc_boot_call(cp, EXYNOS_CP_MODE_TOC_CHECK, cp->cp_phys,
 				      cp->boot_size);
