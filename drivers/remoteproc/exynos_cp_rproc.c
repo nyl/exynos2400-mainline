@@ -4,6 +4,7 @@
  */
 
 #include <linux/arm-smccc.h>
+#include <linux/auxiliary_bus.h>
 #include <linux/delay.h>
 #include <linux/firmware.h>
 #include <linux/interrupt.h>
@@ -19,38 +20,41 @@
 #include <linux/remoteproc.h>
 #include <linux/sched.h>
 #include <linux/sizes.h>
+#include <linux/slab.h>
+#include <linux/soc/samsung/exynos-cp.h>
+#include <linux/spinlock.h>
 
 #include "remoteproc_internal.h"
 
-#define EXYNOS_CP_SMC_BOOT		0x82000700
-#define EXYNOS_CP_SMC_CLK		0x82001011
-#define EXYNOS_CP_SSS_CLK_EN		0
-#define EXYNOS_CP_SSS_CLK_DIS		1
+#define EXYNOS_CP_SMC_BOOT 0x82000700
+#define EXYNOS_CP_SMC_CLK 0x82001011
+#define EXYNOS_CP_SSS_CLK_EN 0
+#define EXYNOS_CP_SSS_CLK_DIS 1
 
-#define EXYNOS_CP_MODE_NORMAL		0
-#define EXYNOS_CP_MODE_RE_INIT		2
-#define EXYNOS_CP_MODE_RAM_LOG		5
-#define EXYNOS_CP_MODE_TOC_CHECK	7
-#define EXYNOS_CP_MODE_CHECK_CONT	8
-#define EXYNOS_CP_RET_CHECKING		0x100
-#define EXYNOS_CP_RET_ALREADY_ON	0x10
+#define EXYNOS_CP_MODE_NORMAL 0
+#define EXYNOS_CP_MODE_RE_INIT 2
+#define EXYNOS_CP_MODE_RAM_LOG 5
+#define EXYNOS_CP_MODE_TOC_CHECK 7
+#define EXYNOS_CP_MODE_CHECK_CONT 8
+#define EXYNOS_CP_RET_CHECKING 0x100
+#define EXYNOS_CP_RET_ALREADY_ON 0x10
 
-#define EXYNOS_CP_PMU_CONFIG		0x3900
-#define EXYNOS_CP_PMU_STATUS		0x3904
-#define EXYNOS_CP_PMU_STATES		0x3908
-#define EXYNOS_CP_PMU_OPTION		0x390c
-#define EXYNOS_CP_PMU_CTRL_S		0x3914
-#define EXYNOS_CP_PMU_OUT		0x3920
-#define EXYNOS_CP_PMU_IN		0x3924
-#define EXYNOS_CP_PMU_INT_EN		0x3934
-#define EXYNOS_CP_PMU_V_PWREN		0x3d78
-#define EXYNOS_CP_PMU_VGPIO_TX_MON	0x3d84
-#define EXYNOS_CP_PMU_ATOMIC_WR_OFF	0xc000
+#define EXYNOS_CP_PMU_CONFIG 0x3900
+#define EXYNOS_CP_PMU_STATUS 0x3904
+#define EXYNOS_CP_PMU_STATES 0x3908
+#define EXYNOS_CP_PMU_OPTION 0x390c
+#define EXYNOS_CP_PMU_CTRL_S 0x3914
+#define EXYNOS_CP_PMU_OUT 0x3920
+#define EXYNOS_CP_PMU_IN 0x3924
+#define EXYNOS_CP_PMU_INT_EN 0x3934
+#define EXYNOS_CP_PMU_V_PWREN 0x3d78
+#define EXYNOS_CP_PMU_VGPIO_TX_MON 0x3d84
+#define EXYNOS_CP_PMU_ATOMIC_WR_OFF 0xc000
 
-#define EXYNOS_CP_LOAD_BASE		0x40000000U
-#define EXYNOS_CP_IPC_LOG_OFF		0x7ff000
-#define EXYNOS_CP_MAX_TOC_ENTRIES	16
-#define EXYNOS_CP_CHECK_MAX_POLLS	4096
+#define EXYNOS_CP_LOAD_BASE 0x40000000U
+#define EXYNOS_CP_IPC_LOG_OFF 0x7ff000
+#define EXYNOS_CP_MAX_TOC_ENTRIES 16
+#define EXYNOS_CP_CHECK_MAX_POLLS 4096
 
 struct exynos_cp_toc_entry {
 	char name[12];
@@ -74,6 +78,8 @@ struct exynos_cp_rproc {
 	size_t ipc_size;
 	struct mbox_client mbox_cl;
 	struct mbox_chan *mbox_msg;
+	struct exynos_cp_aux_dev *aux;
+	spinlock_t aux_lock;
 	u32 boot_size;
 	u32 main_off;
 	u32 main_size;
@@ -104,11 +110,94 @@ static unsigned long exynos_cp_smc_boot_call(struct exynos_cp_rproc *cp,
 	return ret;
 }
 
+static void exynos_cp_aux_release(struct device *dev)
+{
+	struct auxiliary_device *adev = to_auxiliary_dev(dev);
+	struct exynos_cp_aux_dev *aux = to_exynos_cp_aux_dev(adev);
+
+	kfree(aux);
+}
+
+static int exynos_cp_aux_add(struct exynos_cp_rproc *cp)
+{
+	struct exynos_cp_aux_dev *aux;
+	unsigned long flags;
+	int ret;
+
+	if (cp->aux)
+		return 0;
+
+	aux = kzalloc(sizeof(*aux), GFP_KERNEL);
+	if (!aux)
+		return -ENOMEM;
+
+	aux->adev.name = "wwan";
+	aux->adev.id = 0;
+	aux->adev.dev.parent = cp->dev;
+	aux->adev.dev.release = exynos_cp_aux_release;
+	aux->ipc_mem = cp->ipc_mem;
+	aux->ipc_phys = cp->ipc_phys;
+	aux->ipc_size = cp->ipc_size;
+	aux->mbox_msg = cp->mbox_msg;
+
+	ret = auxiliary_device_init(&aux->adev);
+	if (ret) {
+		kfree(aux);
+		return ret;
+	}
+
+	spin_lock_irqsave(&cp->aux_lock, flags);
+	cp->aux = aux;
+	spin_unlock_irqrestore(&cp->aux_lock, flags);
+
+	ret = auxiliary_device_add(&aux->adev);
+	if (ret) {
+		spin_lock_irqsave(&cp->aux_lock, flags);
+		cp->aux = NULL;
+		spin_unlock_irqrestore(&cp->aux_lock, flags);
+		auxiliary_device_uninit(&aux->adev);
+		return ret;
+	}
+
+	return 0;
+}
+
+static void exynos_cp_aux_del(struct exynos_cp_rproc *cp)
+{
+	struct exynos_cp_aux_dev *aux;
+	unsigned long flags;
+
+	spin_lock_irqsave(&cp->aux_lock, flags);
+	aux = cp->aux;
+	cp->aux = NULL;
+	spin_unlock_irqrestore(&cp->aux_lock, flags);
+
+	if (aux) {
+		auxiliary_device_delete(&aux->adev);
+		auxiliary_device_uninit(&aux->adev);
+	}
+}
+
 static void exynos_cp_mbox_rx(struct mbox_client *cl, void *msg)
 {
-	struct exynos_cp_rproc *cp = container_of(cl, struct exynos_cp_rproc, mbox_cl);
+	struct exynos_cp_rproc *cp =
+		container_of(cl, struct exynos_cp_rproc, mbox_cl);
+	void (*cb)(void *priv, u32 val) = NULL;
+	void *priv = NULL;
+	unsigned long flags;
 
-	dev_info(cp->dev, "CP2AP mailbox doorbell IRQ received\n");
+	spin_lock_irqsave(&cp->aux_lock, flags);
+	if (cp->aux && cp->aux->rx_cb) {
+		cb = cp->aux->rx_cb;
+		priv = cp->aux->rx_priv;
+	}
+	spin_unlock_irqrestore(&cp->aux_lock, flags);
+
+	if (cb)
+		cb(priv, readl(cp->ipc_mem + 0xc4));
+	else
+		dev_info(cp->dev, "CP2AP mailbox doorbell IRQ received (cmsg=0x%x)\n",
+			 readl(cp->ipc_mem + 0xc4));
 }
 
 static irqreturn_t exynos_cp_reset_req_irq(int irq, void *data)
@@ -143,8 +232,9 @@ static int exynos_cp_parse_fw(struct rproc *rproc, const struct firmware *fw)
 		if (!toc[i].name[0])
 			break;
 
-		dev_info(cp->dev, "TOC[%u] %.12s off=0x%x load=0x%x size=0x%x\n",
-			 i, toc[i].name, off, load, size);
+		dev_info(cp->dev,
+			 "TOC[%u] %.12s off=0x%x load=0x%x size=0x%x\n", i,
+			 toc[i].name, off, load, size);
 
 		if (!strncmp(toc[i].name, "BOOT", 4)) {
 			cp->boot_size = size;
@@ -156,13 +246,14 @@ static int exynos_cp_parse_fw(struct rproc *rproc, const struct firmware *fw)
 			cp->vss_size = size;
 		}
 
-		if (!strcmp(toc[i].name, "NV") || !strcmp(toc[i].name, "OFFSET"))
+		if (!strcmp(toc[i].name, "NV") ||
+		    !strcmp(toc[i].name, "OFFSET"))
 			continue;
 
 		if (off + size > fw->size || load < EXYNOS_CP_LOAD_BASE ||
 		    (load - EXYNOS_CP_LOAD_BASE) + size > cp->cp_size) {
-			dev_err(cp->dev, "TOC[%u] %.12s out of bounds\n",
-				i, toc[i].name);
+			dev_err(cp->dev, "TOC[%u] %.12s out of bounds\n", i,
+				toc[i].name);
 			return -EINVAL;
 		}
 	}
@@ -183,11 +274,11 @@ static int exynos_cp_load(struct rproc *rproc, const struct firmware *fw)
 	memset_io(cp->ipc_mem, 0, min_t(size_t, cp->ipc_size, SZ_1M));
 	/* Initialize S24 IPC shared-memory header and offset table from dtbo_2.dts. */
 	writel(0x424f4f54, cp->ipc_mem + 0x00); /* "BOOT" */
-	writel(0xc0, cp->ipc_mem + 0x60);       /* cmsg_offset */
-	writel(0xf800, cp->ipc_mem + 0x64);     /* srinfo_offset */
-	writel(0x200, cp->ipc_mem + 0x68);      /* clk_table_offset */
-	writel(0x800, cp->ipc_mem + 0x6c);      /* buff_desc_offset */
-	writel(0xa0, cp->ipc_mem + 0x70);       /* capability_offset */
+	writel(0xc0, cp->ipc_mem + 0x60); /* cmsg_offset */
+	writel(0xf800, cp->ipc_mem + 0x64); /* srinfo_offset */
+	writel(0x200, cp->ipc_mem + 0x68); /* clk_table_offset */
+	writel(0x800, cp->ipc_mem + 0x6c); /* buff_desc_offset */
+	writel(0xa0, cp->ipc_mem + 0x70); /* capability_offset */
 
 	/* Clear CP bootloader log ring count so CP writes boot messages. */
 	if (cp->ipc_size >= EXYNOS_CP_IPC_LOG_OFF + SZ_4K)
@@ -200,7 +291,8 @@ static int exynos_cp_load(struct rproc *rproc, const struct firmware *fw)
 
 		if (!toc[i].name[0])
 			break;
-		if (!strcmp(toc[i].name, "NV") || !strcmp(toc[i].name, "OFFSET"))
+		if (!strcmp(toc[i].name, "NV") ||
+		    !strcmp(toc[i].name, "OFFSET"))
 			continue;
 
 		memcpy(cp->cp_mem + (load - EXYNOS_CP_LOAD_BASE),
@@ -228,9 +320,10 @@ static void exynos_cp_dump_pmu(struct exynos_cp_rproc *cp, const char *tag)
 	regmap_read(cp->pmu, EXYNOS_CP_PMU_V_PWREN, &vpwren);
 	regmap_read(cp->pmu, EXYNOS_CP_PMU_VGPIO_TX_MON, &vgpio);
 
-	dev_info(cp->dev,
-		 "PMU(%s): cfg=0x%x stat=0x%x states=0x%x opt=0x%x out=0x%x in=0x%x inten=0x%x vpwren=0x%x vgpio=0x%x\n",
-		 tag, cfg, status, states, opt, out, in, inten, vpwren, vgpio);
+	dev_info(
+		cp->dev,
+		"PMU(%s): cfg=0x%x stat=0x%x states=0x%x opt=0x%x out=0x%x in=0x%x inten=0x%x vpwren=0x%x vgpio=0x%x\n",
+		tag, cfg, status, states, opt, out, in, inten, vpwren, vgpio);
 }
 
 static int exynos_cp_pmu_poll(struct exynos_cp_rproc *cp, u32 off, u32 mask,
@@ -241,8 +334,8 @@ static int exynos_cp_pmu_poll(struct exynos_cp_rproc *cp, u32 off, u32 mask,
 	int ret;
 
 	ret = regmap_read_poll_timeout(cp->pmu, off, val,
-				       (val & mask) == expected,
-				       100, timeout_ms * 1000);
+				       (val & mask) == expected, 100,
+				       timeout_ms * 1000);
 	if (ret)
 		dev_err(cp->dev,
 			"PMU timeout waiting for %s (off=0x%x mask=0x%x exp=0x%x got=0x%x)\n",
@@ -279,12 +372,13 @@ static int exynos_cp_pmu_power_on(struct exynos_cp_rproc *cp)
 
 	for (i = 0; i < ARRAY_SIZE(pwren_seq); i++) {
 		regmap_write(cp->pmu,
-			     EXYNOS_CP_PMU_V_PWREN | EXYNOS_CP_PMU_ATOMIC_WR_OFF,
+			     EXYNOS_CP_PMU_V_PWREN |
+				     EXYNOS_CP_PMU_ATOMIC_WR_OFF,
 			     pwren_seq[i].pwren_val);
 		ret = exynos_cp_pmu_poll(cp, EXYNOS_CP_PMU_VGPIO_TX_MON,
 					 pwren_seq[i].mon_bit,
-					 pwren_seq[i].mon_bit,
-					 100, pwren_seq[i].name);
+					 pwren_seq[i].mon_bit, 100,
+					 pwren_seq[i].name);
 		if (ret)
 			return ret;
 		usleep_range(1000, 1200);
@@ -292,13 +386,13 @@ static int exynos_cp_pmu_power_on(struct exynos_cp_rproc *cp)
 
 	regmap_write(cp->pmu, EXYNOS_CP_PMU_CONFIG, 1);
 
-	ret = exynos_cp_pmu_poll(cp, EXYNOS_CP_PMU_STATUS, BIT(0), BIT(0),
-				 200, "CP_STATUS[0]");
+	ret = exynos_cp_pmu_poll(cp, EXYNOS_CP_PMU_STATUS, BIT(0), BIT(0), 200,
+				 "CP_STATUS[0]");
 	if (ret)
 		return ret;
 
-	ret = exynos_cp_pmu_poll(cp, EXYNOS_CP_PMU_IN, BIT(4), BIT(4),
-				 200, "CP_IN[4]");
+	ret = exynos_cp_pmu_poll(cp, EXYNOS_CP_PMU_IN, BIT(4), BIT(4), 200,
+				 "CP_IN[4]");
 	if (ret)
 		dev_warn(cp->dev, "CP_IN[4] did not assert (continuing)\n");
 
@@ -325,7 +419,8 @@ static int exynos_cp_prepare(struct rproc *rproc)
 
 	ret = exynos_cp_smc_boot_call(cp, EXYNOS_CP_MODE_RE_INIT, 0, 0);
 	if (ret)
-		dev_info(cp->dev, "EL3 RE_INIT returned 0x%lx (continuing)\n", ret);
+		dev_info(cp->dev, "EL3 RE_INIT returned 0x%lx (continuing)\n",
+			 ret);
 
 	return 0;
 }
@@ -336,8 +431,8 @@ static int exynos_cp_start(struct rproc *rproc)
 	unsigned long ret;
 	int i;
 
-	ret = exynos_cp_smc_boot_call(cp, EXYNOS_CP_MODE_TOC_CHECK,
-				      cp->cp_phys, cp->boot_size);
+	ret = exynos_cp_smc_boot_call(cp, EXYNOS_CP_MODE_TOC_CHECK, cp->cp_phys,
+				      cp->boot_size);
 	if (ret) {
 		dev_err(cp->dev, "EL3 BOOT verify failed: 0x%lx\n", ret);
 		return -EIO;
@@ -364,12 +459,14 @@ static int exynos_cp_start(struct rproc *rproc)
 	/* Keep SSS clock enabled across mode 0 + mode 8 polling like stock cpif. */
 	exynos_cp_smc(EXYNOS_CP_SMC_CLK, EXYNOS_CP_SSS_CLK_EN, 0, 0, 0);
 	ret = exynos_cp_smc(EXYNOS_CP_SMC_BOOT,
-			    EXYNOS_CP_MODE_NORMAL | cp->cp_phys,
-			    cp->boot_size, cp->main_size, 0);
+			    EXYNOS_CP_MODE_NORMAL | cp->cp_phys, cp->boot_size,
+			    cp->main_size, 0);
 	dev_info(cp->dev, "SMC mode=0x%llx p2=0x%x p3=0x%x -> 0x%lx\n",
-		 (u64)(EXYNOS_CP_MODE_NORMAL | cp->cp_phys),
-		 cp->boot_size, cp->main_size, ret);
-	for (i = 0; i < EXYNOS_CP_CHECK_MAX_POLLS && ret == EXYNOS_CP_RET_CHECKING; i++) {
+		 (u64)(EXYNOS_CP_MODE_NORMAL | cp->cp_phys), cp->boot_size,
+		 cp->main_size, ret);
+	for (i = 0;
+	     i < EXYNOS_CP_CHECK_MAX_POLLS && ret == EXYNOS_CP_RET_CHECKING;
+	     i++) {
 		cond_resched();
 		ret = exynos_cp_smc(EXYNOS_CP_SMC_BOOT,
 				    EXYNOS_CP_MODE_CHECK_CONT, 0, 0, 0);
@@ -384,8 +481,8 @@ static int exynos_cp_start(struct rproc *rproc)
 	}
 
 	/* Match stock cpif start_normal_boot(): set_ap2cp_cfg() runs after mode0/mode8. */
-	regmap_update_bits(cp->pmu, EXYNOS_CP_PMU_INT_EN,
-			   BIT(3) | BIT(5), BIT(3) | BIT(5));
+	regmap_update_bits(cp->pmu, EXYNOS_CP_PMU_INT_EN, BIT(3) | BIT(5),
+			   BIT(3) | BIT(5));
 	writel(0x77, cp->ap2cp_cfg + 0x14);
 	writel(0x1, cp->ap2cp_cfg);
 	dev_info(cp->dev, "ap2cp_cfg: +0x0=0x%x +0x14=0x%x\n",
@@ -402,17 +499,19 @@ static int exynos_cp_start(struct rproc *rproc)
 
 		dev_info(cp->dev, "CP boot log count=%u\n", cnt);
 		if (cnt && cnt < 1024)
-			dev_info(cp->dev, "CP boot log: %.*s\n",
-				 (int)cnt, (char *)(cp->ipc_mem + EXYNOS_CP_IPC_LOG_OFF + 4));
+			dev_info(cp->dev, "CP boot log: %.*s\n", (int)cnt,
+				 (char *)(cp->ipc_mem + EXYNOS_CP_IPC_LOG_OFF +
+					  4));
 	}
 
-	return 0;
+	return exynos_cp_aux_add(cp);
 }
 
 static int exynos_cp_stop(struct rproc *rproc)
 {
 	struct exynos_cp_rproc *cp = rproc->priv;
 
+	exynos_cp_aux_del(cp);
 	exynos_cp_dump_pmu(cp, "before-stop");
 	exynos_cp_smc_boot_call(cp, EXYNOS_CP_MODE_RE_INIT, 0, 0);
 	return 0;
@@ -433,7 +532,8 @@ static int exynos_cp_map_rmem(struct device *dev, const char *name,
 	struct device_node *np;
 	int idx;
 
-	idx = of_property_match_string(dev->of_node, "memory-region-names", name);
+	idx = of_property_match_string(dev->of_node, "memory-region-names",
+				       name);
 	if (idx < 0)
 		return idx;
 
@@ -474,6 +574,7 @@ static int exynos_cp_rproc_probe(struct platform_device *pdev)
 	cp = rproc->priv;
 	cp->dev = dev;
 	cp->rproc = rproc;
+	spin_lock_init(&cp->aux_lock);
 	platform_set_drvdata(pdev, rproc);
 
 	cp->ap2cp_cfg = devm_platform_ioremap_resource(pdev, 0);
@@ -486,13 +587,17 @@ static int exynos_cp_rproc_probe(struct platform_device *pdev)
 		return dev_err_probe(dev, PTR_ERR(cp->pmu),
 				     "failed to lookup PMU syscon\n");
 
-	ret = exynos_cp_map_rmem(dev, "cp", &cp->cp_phys, &cp->cp_size, &cp->cp_mem);
+	ret = exynos_cp_map_rmem(dev, "cp", &cp->cp_phys, &cp->cp_size,
+				 &cp->cp_mem);
 	if (ret)
-		return dev_err_probe(dev, ret, "failed to map cp reserved memory\n");
+		return dev_err_probe(dev, ret,
+				     "failed to map cp reserved memory\n");
 
-	ret = exynos_cp_map_rmem(dev, "ipc", &cp->ipc_phys, &cp->ipc_size, &cp->ipc_mem);
+	ret = exynos_cp_map_rmem(dev, "ipc", &cp->ipc_phys, &cp->ipc_size,
+				 &cp->ipc_mem);
 	if (ret)
-		return dev_err_probe(dev, ret, "failed to map ipc reserved memory\n");
+		return dev_err_probe(dev, ret,
+				     "failed to map ipc reserved memory\n");
 
 	cp->reset_req_irq = platform_get_irq_byname_optional(pdev, "reset-req");
 	if (cp->reset_req_irq > 0) {
@@ -513,11 +618,15 @@ static int exynos_cp_rproc_probe(struct platform_device *pdev)
 	ret = devm_rproc_add(dev, rproc);
 	if (ret) {
 		mbox_free_channel(cp->mbox_msg);
-		return dev_err_probe(dev, ret, "failed to register remoteproc\n");
+		return dev_err_probe(dev, ret,
+				     "failed to register remoteproc\n");
 	}
 
-	dev_info(dev, "registered Exynos 2400 CP remoteproc (cp=%pa+%#zx ipc=%pa+%#zx fw=%s)\n",
-		 &cp->cp_phys, cp->cp_size, &cp->ipc_phys, cp->ipc_size, fw_name);
+	dev_info(
+		dev,
+		"registered Exynos 2400 CP remoteproc (cp=%pa+%#zx ipc=%pa+%#zx fw=%s)\n",
+		&cp->cp_phys, cp->cp_size, &cp->ipc_phys, cp->ipc_size,
+		fw_name);
 	return 0;
 }
 
@@ -526,6 +635,7 @@ static void exynos_cp_rproc_remove(struct platform_device *pdev)
 	struct rproc *rproc = platform_get_drvdata(pdev);
 	struct exynos_cp_rproc *cp = rproc->priv;
 
+	exynos_cp_aux_del(cp);
 	mbox_free_channel(cp->mbox_msg);
 }
 

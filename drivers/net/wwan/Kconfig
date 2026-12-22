@@ -94,6 +94,18 @@ config RPMSG_WWAN_CTRL
 	  To compile this driver as a module, choose M here: the module will be
 	  called rpmsg_wwan_ctrl.
 
+config EXYNOS_SHANNON_WWAN
+	tristate "Samsung Exynos Shannon SHMEM WWAN driver"
+	depends on EXYNOS_CP_REMOTEPROC
+	select AUXILIARY_BUS
+	help
+	  WWAN control and data driver for the integrated Samsung Shannon CP
+	  (s5153ap) on Exynos 2400 SoCs. Uses the shared-memory IPC/SBD rings
+	  and mailbox channel exposed by exynos_cp_rproc via auxiliary_bus.
+
+	  To compile this driver as a module, choose M here: the module will be
+	  called exynos_shannon.
+
 config IOSM
 	tristate "IOSM Driver for Intel M.2 WWAN Device"
 	depends on PCI
