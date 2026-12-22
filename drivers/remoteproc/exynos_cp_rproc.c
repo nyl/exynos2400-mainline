@@ -23,6 +23,7 @@
 #include <linux/slab.h>
 #include <linux/soc/samsung/exynos-cp.h>
 #include <linux/spinlock.h>
+#include <linux/workqueue.h>
 
 #include "remoteproc_internal.h"
 
@@ -79,6 +80,7 @@ struct exynos_cp_rproc {
 	struct mbox_client mbox_cl;
 	struct mbox_chan *mbox_msg;
 	struct exynos_cp_aux_dev *aux;
+	struct work_struct aux_work;
 	spinlock_t aux_lock;
 	u32 boot_size;
 	u32 main_off;
@@ -163,6 +165,18 @@ static int exynos_cp_aux_add(struct exynos_cp_rproc *cp)
 	}
 
 	return 0;
+}
+
+static void exynos_cp_aux_work(struct work_struct *work)
+{
+	struct exynos_cp_rproc *cp =
+		container_of(work, struct exynos_cp_rproc, aux_work);
+	int ret;
+
+	ret = exynos_cp_aux_add(cp);
+	if (ret)
+		dev_err(cp->dev, "failed to add auxiliary wwan device: %d\n",
+			ret);
 }
 
 static void exynos_cp_aux_del(struct exynos_cp_rproc *cp)
@@ -547,13 +561,15 @@ static int exynos_cp_start(struct rproc *rproc)
 					  4));
 	}
 
-	return exynos_cp_aux_add(cp);
+	schedule_work(&cp->aux_work);
+	return 0;
 }
 
 static int exynos_cp_stop(struct rproc *rproc)
 {
 	struct exynos_cp_rproc *cp = rproc->priv;
 
+	cancel_work_sync(&cp->aux_work);
 	exynos_cp_aux_del(cp);
 	exynos_cp_dump_pmu(cp, "before-stop");
 	exynos_cp_smc_boot_call(cp, EXYNOS_CP_MODE_RE_INIT, 0, 0);
@@ -618,6 +634,7 @@ static int exynos_cp_rproc_probe(struct platform_device *pdev)
 	cp->dev = dev;
 	cp->rproc = rproc;
 	spin_lock_init(&cp->aux_lock);
+	INIT_WORK(&cp->aux_work, exynos_cp_aux_work);
 	platform_set_drvdata(pdev, rproc);
 
 	cp->ap2cp_cfg = devm_platform_ioremap_resource(pdev, 0);
@@ -678,6 +695,7 @@ static void exynos_cp_rproc_remove(struct platform_device *pdev)
 	struct rproc *rproc = platform_get_drvdata(pdev);
 	struct exynos_cp_rproc *cp = rproc->priv;
 
+	cancel_work_sync(&cp->aux_work);
 	exynos_cp_aux_del(cp);
 	mbox_free_channel(cp->mbox_msg);
 }

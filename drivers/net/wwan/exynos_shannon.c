@@ -202,6 +202,7 @@ struct exynos_shannon {
 	u32 last_cp2ap_msg;
 	u32 rx_irqs;
 	u32 rx_frames;
+	u32 tx_frames;
 	bool udl_done;
 	bool sbd_ready;
 	bool ipc_active;
@@ -692,6 +693,13 @@ static int exynos_shannon_sbd_tx(struct exynos_shannon *sh, u8 ch,
 		return -EFAULT;
 
 	memcpy(sh->ipc + buf_off, data, len);
+	if (sh->tx_frames < 8) {
+		sh->tx_frames++;
+		dev_info(sh->dev,
+			 "SBD TX #%u ch=0x%02x (%s) len=%zu data=%*ph\n",
+			 sh->tx_frames, cfg->ch, cfg->name, len,
+			 min_t(int, len, 16), data);
+	}
 	desc_len = (u32)len;
 	if (ch == SIPC5_CH_MULTIPDP)
 		desc_len |= (SIPC5_CH_RMNET0 << 16);
@@ -744,12 +752,27 @@ static void exynos_shannon_rx_drain(struct exynos_shannon *sh)
 
 				if (cfg->ch == SIPC5_CH_MULTIPDP) {
 					if (sh->ndev && netif_running(sh->ndev)) {
-						skb = netdev_alloc_skb(sh->ndev, len);
+						const u8 *pkt = frame;
+						u32 pkt_len = len;
+						__be16 proto;
+
+						if (len > 4 && (frame[0] & 0xf0) == 0xf0) {
+							u8 ver = frame[4] >> 4;
+
+							if (ver == 4 || ver == 6) {
+								pkt = frame + 4;
+								pkt_len = len - 4;
+							}
+						}
+						proto = ((pkt[0] >> 4) == 6) ?
+							htons(ETH_P_IPV6) :
+							htons(ETH_P_IP);
+						skb = netdev_alloc_skb(sh->ndev, pkt_len);
 						if (skb) {
-							skb_put_data(skb, frame, len);
-							skb->protocol = htons(ETH_P_IP);
+							skb_put_data(skb, pkt, pkt_len);
+							skb->protocol = proto;
 							sh->ndev->stats.rx_packets++;
-							sh->ndev->stats.rx_bytes += len;
+							sh->ndev->stats.rx_bytes += pkt_len;
 							netif_rx(skb);
 						}
 					}
@@ -889,7 +912,22 @@ static netdev_tx_t exynos_shannon_net_xmit(struct sk_buff *skb,
 					   struct net_device *ndev)
 {
 	struct exynos_shannon_ndev_priv *priv = wwan_netdev_drvpriv(ndev);
+	u32 total;
+	u8 *hdr;
 	int ret;
+
+	if (skb_linearize(skb) || skb_cow_head(skb, 4)) {
+		ndev->stats.tx_dropped++;
+		dev_kfree_skb_any(skb);
+		return NETDEV_TX_OK;
+	}
+
+	total = skb->len + 4;
+	hdr = skb_push(skb, 4);
+	hdr[0] = 0xf8;
+	hdr[1] = SIPC5_CH_RMNET0;
+	hdr[2] = total & 0xff;
+	hdr[3] = (total >> 8) & 0xff;
 
 	ret = exynos_shannon_sbd_tx(priv->sh, SIPC5_CH_MULTIPDP,
 				    skb->data, skb->len);
@@ -897,7 +935,7 @@ static netdev_tx_t exynos_shannon_net_xmit(struct sk_buff *skb,
 		ndev->stats.tx_dropped++;
 	} else {
 		ndev->stats.tx_packets++;
-		ndev->stats.tx_bytes += skb->len;
+		ndev->stats.tx_bytes += total - 4;
 	}
 	dev_kfree_skb_any(skb);
 	return NETDEV_TX_OK;
