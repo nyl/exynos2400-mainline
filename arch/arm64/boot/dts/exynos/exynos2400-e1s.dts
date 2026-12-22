@@ -664,8 +664,8 @@
 			reg = <0x6b>;
 			vdd-supply = <&s2mps27_ldo14>;
 			vddio-supply = <&s2mps27_ldo14>;
-			mount-matrix = "1", "0", "0",
-				       "0", "-1", "0",
+			mount-matrix = "-1", "0", "0",
+				       "0", "1", "0",
 				       "0", "0", "-1";
 		};
 	};
