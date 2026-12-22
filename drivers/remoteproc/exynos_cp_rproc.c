@@ -6,6 +6,7 @@
 #include <linux/arm-smccc.h>
 #include <linux/auxiliary_bus.h>
 #include <linux/delay.h>
+#include <linux/dma-mapping.h>
 #include <linux/firmware.h>
 #include <linux/interrupt.h>
 #include <linux/io.h>
@@ -37,6 +38,14 @@
 #define EXYNOS_CP_MODE_RAM_LOG 5
 #define EXYNOS_CP_MODE_TOC_CHECK 7
 #define EXYNOS_CP_MODE_CHECK_CONT 8
+#define EXYNOS_CP_MODE_SET_BAAW 0x0b
+#define EXYNOS_CP_PKTPROC_CP_BASE 0x0a90800000ULL
+#define EXYNOS_CP_PKTPROC_IOVA_BASE 0x0a90000000ULL
+#define EXYNOS_CP_PKTPROC_BAAW_SIZE 0x08000000ULL
+#define EXYNOS_CP_SYSMMU_PHYS 0x22ad0000ULL
+#define EXYNOS_CP_SYSMMU_SIZE 0x10000
+#define EXYNOS_CP_SYSMMU_DEFAULT_STREAM 0x06060008U
+#define EXYNOS_CP_SYSMMU_QOS 0xfU
 #define EXYNOS_CP_RET_CHECKING 0x100
 #define EXYNOS_CP_RET_ALREADY_ON 0x10
 
@@ -71,6 +80,10 @@ struct exynos_cp_rproc {
 	struct rproc *rproc;
 	struct regmap *pmu;
 	void __iomem *ap2cp_cfg;
+	void __iomem *sysmmu;
+	u32 *sysmmu_pt;
+	dma_addr_t sysmmu_pt_dma;
+	bool sysmmu_enabled;
 	void *cp_mem;
 	phys_addr_t cp_phys;
 	size_t cp_size;
@@ -451,6 +464,96 @@ static int exynos_cp_pmu_power_on(struct exynos_cp_rproc *cp)
 	return 0;
 }
 
+static int exynos_cp_sysmmu_enable(struct exynos_cp_rproc *cp)
+{
+	static const struct {
+		u32 id;
+		u32 scfg;
+		u32 mcfg;
+		u32 msid;
+		u32 mmask;
+	} streams[] = {
+		{ 1, 0x0000001bU, 0x201U, 0x00U, 0x2aU },
+		{ 2, 0x0201000bU, 0x301U, 0x20U, 0x2aU },
+		{ 3, 0x0102001bU, 0x101U, 0x08U, 0x3eU },
+		{ 4, 0x0303000bU, 0x301U, 0x28U, 0x3eU },
+		{ 5, 0x0404000bU, 0x301U, 0x0cU, 0x3eU },
+		{ 6, 0x0505000bU, 0x301U, 0x02U, 0x3eU },
+		{ 7, 0x0505000bU, 0x301U, 0x06U, 0x3eU },
+		{ 8, 0x0505000bU, 0x301U, 0x0aU, 0x3eU },
+	};
+	void __iomem *base;
+	u32 ctrl, cfg;
+	size_t n_mb, m;
+	unsigned int i;
+	int ret;
+
+	if (!cp->sysmmu) {
+		cp->sysmmu = devm_ioremap(cp->dev, EXYNOS_CP_SYSMMU_PHYS,
+					  EXYNOS_CP_SYSMMU_SIZE);
+		if (!cp->sysmmu)
+			return -ENOMEM;
+	}
+
+	if (!cp->sysmmu_pt) {
+		ret = dma_set_mask_and_coherent(cp->dev, DMA_BIT_MASK(36));
+		if (ret) {
+			dev_err(cp->dev, "failed to set 36-bit DMA mask: %d\n",
+				ret);
+			return ret;
+		}
+		cp->sysmmu_pt = dma_alloc_coherent(cp->dev, SZ_256K,
+						   &cp->sysmmu_pt_dma,
+						   GFP_KERNEL);
+		if (!cp->sysmmu_pt)
+			return -ENOMEM;
+	}
+
+	n_mb = cp->ipc_size >> 20;
+	for (m = 0; m < n_mb; m++) {
+		u64 iova = EXYNOS_CP_PKTPROC_IOVA_BASE + ((u64)m << 20);
+		u64 pa = (u64)cp->ipc_phys + ((u64)m << 20);
+
+		cp->sysmmu_pt[iova >> 20] = (u32)(pa >> 4) | 0x2U;
+	}
+	wmb();
+
+	/* Access only NS SYSMMU_MODEM_S1 banks (+0x2000/+0x8000), never +0x0000. */
+	base = cp->sysmmu;
+	ctrl = readl_relaxed(base + 0x8000);
+	cfg = readl_relaxed(base + 0x8408);
+	cfg = (cfg & 0xfffff07fU) | (EXYNOS_CP_SYSMMU_QOS << 7) | 0x800U |
+	      0x8000000U;
+	writel_relaxed(cfg, base + 0x8408);
+	writel_relaxed(0, base + 0x2ffc);
+	writel_relaxed((readl_relaxed(base + 0x2000) & 0x100U) |
+		       (EXYNOS_CP_SYSMMU_DEFAULT_STREAM & 0xffff007fU),
+		       base + 0x2000);
+
+	for (i = 0; i < ARRAY_SIZE(streams); i++) {
+		u32 off = 0x2000 + (streams[i].id << 4);
+
+		writel_relaxed((readl_relaxed(base + off) & 0x100U) |
+			       (streams[i].scfg & 0xffff007fU),
+			       base + off);
+		writel_relaxed(streams[i].mcfg & 0x301U, base + off + 0x4);
+		writel_relaxed(streams[i].msid, base + off + 0x8);
+		writel_relaxed(streams[i].mmask, base + off + 0xc);
+	}
+
+	writel_relaxed((u32)(cp->sysmmu_pt_dma >> 12), base + 0x8404);
+	writel(1, base + 0x8010);
+	writel(ctrl | 0x5U, base + 0x8000);
+	writel(ctrl | 0xdU, base + 0x8000);
+	cp->sysmmu_enabled = true;
+
+	dev_info(cp->dev,
+		 "SYSMMU_MODEM_S1 enabled: pt=%pad iova=0x%llx -> pa=%pa size=%#zx ctrl=0x%x\n",
+		 &cp->sysmmu_pt_dma, EXYNOS_CP_PKTPROC_IOVA_BASE,
+		 &cp->ipc_phys, cp->ipc_size, readl(base + 0x8000));
+	return 0;
+}
+
 static int exynos_cp_prepare(struct rproc *rproc)
 {
 	struct exynos_cp_rproc *cp = rproc->priv;
@@ -473,6 +576,18 @@ static int exynos_cp_prepare(struct rproc *rproc)
 	if (ret)
 		dev_info(cp->dev, "EL3 RE_INIT returned 0x%lx (continuing)\n",
 			 ret);
+
+	ret = exynos_cp_smc_boot_call(cp, EXYNOS_CP_MODE_SET_BAAW,
+				      EXYNOS_CP_PKTPROC_CP_BASE,
+				      EXYNOS_CP_PKTPROC_BAAW_SIZE);
+	if (ret)
+		dev_warn(cp->dev, "EL3 SET_BAAW (0xb) returned 0x%lx (continuing)\n",
+			 ret);
+
+	pmu_ret = exynos_cp_sysmmu_enable(cp);
+	if (pmu_ret)
+		dev_warn(cp->dev, "SYSMMU_MODEM_S1 enable failed: %d\n",
+			 pmu_ret);
 
 	return 0;
 }
@@ -698,6 +813,9 @@ static void exynos_cp_rproc_remove(struct platform_device *pdev)
 
 	cancel_work_sync(&cp->aux_work);
 	exynos_cp_aux_del(cp);
+	if (cp->sysmmu_pt)
+		dma_free_coherent(cp->dev, SZ_256K, cp->sysmmu_pt,
+				  cp->sysmmu_pt_dma);
 	mbox_free_channel(cp->mbox_msg);
 }
 
